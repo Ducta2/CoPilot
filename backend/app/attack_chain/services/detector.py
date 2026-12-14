@@ -4,6 +4,7 @@ A lead per (customer, host) is raised at most once in 7 days; rows older than 30
 chain row are committed together (``create_alert`` commits the session the row was added to). Logs counts only.
 """
 
+import asyncio
 import os
 from datetime import datetime
 from datetime import timedelta
@@ -87,7 +88,26 @@ async def _client():
     return await create_wazuh_indexer_client_async()
 
 
+_RUN_LOCK = asyncio.Lock()
+
+
+def _incomplete(resp) -> Optional[str]:
+    """Why a search answer cannot be trusted, or None. A timed-out or shard-failed baseline drops old rules, which
+    would then look new and make a false chain, so such an answer is a failure, never data."""
+    if resp.get("timed_out"):
+        return "search timed out"
+    failed = (resp.get("_shards") or {}).get("failed") or 0
+    return f"{failed} shard(s) failed" if failed else None
+
+
 async def detect_attack_chains(session: AsyncSession, es=None, now: Optional[datetime] = None) -> int:
+    """Run one detection pass. Passes are serialised in this process (the scheduler and the manual run API share it),
+    so two overlapping passes cannot both find "no chain yet" for a host and both write one."""
+    async with _RUN_LOCK:
+        return await _run(session, es, now)
+
+
+async def _run(session: AsyncSession, es, now: Optional[datetime]) -> int:
     """Correlate every customer that has agents; returns the number of new chains.
 
     Each customer is all-or-nothing and independent: a failed or truncated search for one is logged and skipped, the
@@ -124,6 +144,9 @@ async def _detect(session: AsyncSession, es, now: datetime):
             kw = {"allow_partial_search_results": False, "ignore_unavailable": True, "allow_no_indices": True}
             current = await es.search(index=index, body=_query(start_ms, end_ms, CURRENT_AGGS), **kw)
             baseline = await es.search(index=index, body=_query(base_ms, start_ms, BASELINE_AGGS), **kw)
+            bad = _incomplete(current) or _incomplete(baseline)
+            if bad:
+                raise RuntimeError(bad)
             if "aggregations" not in current or "aggregations" not in baseline:
                 continue  # no index for this customer yet
             hosts = correlate(current, baseline, code, agent_ids, t)

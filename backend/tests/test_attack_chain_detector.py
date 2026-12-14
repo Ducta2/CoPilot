@@ -175,3 +175,29 @@ def test_client_the_detector_creates_is_closed(db, monkeypatch):
     monkeypatch.setattr(detector, "_client", make)
     run(db, None)
     assert es.closed
+
+
+def test_timed_out_search_writes_nothing(db, monkeypatch):
+    es = FakeEs(QUALIFYING)
+    orig = es.search
+
+    async def timed_out(index, body, **kw):
+        r = await orig(index, body, **kw)
+        if body["aggs"]["a"]["aggs"].keys() == {"r"}:
+            r["timed_out"] = True  # baseline incomplete: every rule would look new
+        return r
+    es.search = timed_out
+    with pytest.raises(RuntimeError, match="sotchn"):
+        run(db, es)
+    assert rows(db, AttackChain) == []
+
+
+def test_overlapping_runs_do_not_both_write(db):
+    async def go():
+        async def one():
+            async with db.session() as s:
+                return await detector.detect_attack_chains(s, es=FakeEs(QUALIFYING), now=NOW)
+        return await asyncio.gather(one(), one(), return_exceptions=True)
+    results = asyncio.run(go())
+    assert sum(r for r in results if isinstance(r, int)) == 1
+    assert len(rows(db, AttackChain)) == 1 and len(rows(db, Alert)) == 1
