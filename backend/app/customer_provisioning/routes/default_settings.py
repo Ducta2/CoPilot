@@ -23,7 +23,7 @@ customer_provisioning_default_settings_router = APIRouter()
     "/default_settings",
     response_model=CustomerProvisioningDefaultSettingsResponse,
     description="Get all default settings for customer provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def get_all_customer_provisioning_default_settings(
     db: AsyncSession = Depends(get_db),
@@ -48,7 +48,7 @@ async def get_all_customer_provisioning_default_settings(
     "/default_settings",
     response_model=CustomerProvisioningDefaultSettingsResponse,
     description="Create a new default settings for customer provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_customer_provisioning_default_settings(
     customer_provisioning_default_settings: CustomerProvisioningDefaultSettings = Body(...),
@@ -75,7 +75,7 @@ async def create_customer_provisioning_default_settings(
     "/default_settings",
     response_model=CustomerProvisioningDefaultSettingsResponse,
     description="Update default settings for customer provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def update_customer_provisioning_default_settings(
     customer_provisioning_default_settings: CustomerProvisioningDefaultSettings = Body(...),
@@ -108,7 +108,7 @@ async def update_customer_provisioning_default_settings(
     "/default_settings",
     response_model=CustomerProvisioningDefaultSettingsResponse,
     description="Delete default settings for customer provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def delete_customer_provisioning_default_settings(
     db: AsyncSession = Depends(get_db),

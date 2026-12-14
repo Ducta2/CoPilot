@@ -19,7 +19,7 @@ integration_duo_provision_router = APIRouter()
     "/provision",
     response_model=ProvisionDuoResponse,
     description="Provision a Duo integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_duo_route(
     provision_duo_request: ProvisionDuoRequest,

@@ -193,7 +193,7 @@ async def update_customer_meta_table(
     "/provision",
     response_model=CustomerProvisionResponse,
     description="Provision New Customer",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_customer_route(
     request: ProvisionNewCustomer = Body(...),
@@ -231,7 +231,7 @@ async def provision_customer_route(
     "/provision/wazuh_worker",
     response_model=ProvisionWorkerResponse,
     description="Provision Wazuh Worker",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_wazuh_worker_route(
     request: ProvisionWorkerRequest = Body(...),
@@ -255,7 +255,7 @@ async def provision_wazuh_worker_route(
     "/provision/dashboards",
     response_model=GetDashboardsResponse,
     description="Return the list of dashboards available for provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def get_dashboards_route():
     """
@@ -277,7 +277,7 @@ async def get_dashboards_route():
     "/provision/subscriptions",
     response_model=GetSubscriptionsResponse,
     description="Return the list of subscriptions available for provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def get_subscriptions_route():
     """
@@ -301,7 +301,7 @@ async def get_subscriptions_route():
     response_model=CustomersMetaResponse,
     description="Get Customer Meta",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -345,7 +345,7 @@ async def get_customer_meta(
     "/provision/dashboards",
     response_model=ProvisionDashboardResponse,
     description="Return the list of dashboards available for provisioning",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_dashboards_route(
     request: ProvisionDashboardRequest = Body(...),
@@ -378,7 +378,7 @@ async def provision_dashboards_route(
     response_model=UpdateOffice365OrgIdResponse,
     description="Update Office 365 organization ID",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )

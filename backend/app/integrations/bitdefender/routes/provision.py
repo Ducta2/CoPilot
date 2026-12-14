@@ -82,7 +82,7 @@ def extract_bitdefender_auth_keys(
     "/provision",
     response_model=ProvisionBitdefenderResponse,
     description="Provision Bitdefender integration for a customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_bitdefender_route(
     provision_bitdefender_request: ProvisionBitdefenderRequest,

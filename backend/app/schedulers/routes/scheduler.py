@@ -22,8 +22,10 @@ from app.schedulers.schema.scheduler import JobDetailResponse
 from app.schedulers.schema.scheduler import JobsNextRunResponse
 from app.schedulers.schema.scheduler import JobsResponse
 
+# Admin only (owner's rule, 14/12/2026): listing, running, pausing or re-timing jobs is
+# platform administration. Scheduled jobs call their services directly, never these routes.
 scheduler_router = APIRouter(
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 
 

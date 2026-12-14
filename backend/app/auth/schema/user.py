@@ -24,6 +24,19 @@ class UserBaseResponse(BaseModel):
     success: bool
 
 
+class AssignableUser(BaseModel):
+    """What an assignee picker needs, and nothing else."""
+
+    id: int
+    username: str
+
+
+class AssignableUsersResponse(BaseModel):
+    users: List[AssignableUser]
+    message: str
+    success: bool
+
+
 class UserDetailResponse(BaseModel):
     success: bool
     message: str

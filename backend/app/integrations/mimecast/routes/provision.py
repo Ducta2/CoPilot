@@ -20,7 +20,7 @@ integration_mimecast_scheduler_router = APIRouter()
     "/provision",
     response_model=ProvisionMimecastResponse,
     description="Provision a mimecast integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_mimecast_route(
     provision_mimecast_request: ProvisionMimecastRequest,

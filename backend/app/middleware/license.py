@@ -767,7 +767,7 @@ async def get_subscription_catalog():
     "/retrieve_license_by_email",
     description="Retrieve a license by email",
     response_model=GetLicenseResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def retrieve_license_by_email(request: GetLicenseByEmailRequest, session: AsyncSession = Depends(get_db)) -> GetLicenseResponse:
     """
@@ -817,7 +817,7 @@ async def retrieve_license_by_email(request: GetLicenseByEmailRequest, session: 
     "/create_checkout_session",
     description="Create a checkout session",
     response_model=CheckoutSessionResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_checkout_session(request: FeatureSubscriptionRequest):
     """
@@ -854,7 +854,7 @@ async def create_checkout_session(request: FeatureSubscriptionRequest):
     "/trial_license",
     description="Create a trial license",
     response_model=TrialLicenseResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_trial_license_key(request: TrialLicenseRequest, session: AsyncSession = Depends(get_db)) -> TrialLicenseResponse:
     """
@@ -906,7 +906,7 @@ async def create_trial_license_key(request: TrialLicenseRequest, session: AsyncS
     "/cancel_subscription",
     description="Cancel a subscription",
     response_model=CancelSubscriptionResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def cancel_subscription(request: CancelSubscriptionRequest) -> CancelSubscriptionResponse:
     results = await send_post_request(
@@ -931,7 +931,7 @@ async def cancel_subscription(request: CancelSubscriptionRequest) -> CancelSubsc
     "/verify_license",
     response_model=VerifyLicenseResponse,
     description="Verify a license key",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def verify_license_key(session: AsyncSession = Depends(get_db)) -> VerifyLicenseResponse:
     license = await get_license(session)
@@ -1001,7 +1001,7 @@ async def verify_license_key(session: AsyncSession = Depends(get_db)) -> VerifyL
 @license_router.get(
     "/get_license",
     description="Get a license",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def get_license_key(session: AsyncSession = Depends(get_db)) -> GetLicenseResponse:
     license = await get_license(session)
@@ -1154,7 +1154,7 @@ async def get_license_features(session: AsyncSession = Depends(get_db)) -> GetLi
 @license_router.post(
     "/replace_license_in_db",
     description="Replace a license or create one if it doesn't exist",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def replace_license_in_db(request: ReplaceLicenseRequest, session: AsyncSession = Depends(get_db)):
     # Get license without raising error if it doesn't exist
@@ -1207,7 +1207,7 @@ async def replace_license_in_db(request: ReplaceLicenseRequest, session: AsyncSe
     "/retrieve-docker-compose",
     response_model=RetrieveDockerCompose,
     description="Retrieve Docker Compose for features enabled",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def retrieve_docker_compose(session: AsyncSession = Depends(get_db)) -> RetrieveDockerCompose:
     license = await get_license(session)
@@ -1236,7 +1236,7 @@ async def retrieve_docker_compose(session: AsyncSession = Depends(get_db)) -> Re
 @license_router.post(
     "/invalidate_cache",
     description="Manually invalidate license cache",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def invalidate_cache_route(session: AsyncSession = Depends(get_db)):
     """

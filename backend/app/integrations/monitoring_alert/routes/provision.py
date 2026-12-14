@@ -760,7 +760,7 @@ async def get_available_monitoring_alerts_route() -> AvailableMonitoringAlertsRe
     "/provision",
     response_model=ProvisionWazuhMonitoringAlertResponse,
     description="Provisions monitoring alerts.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_monitoring_alert_route(
     request: ProvisionMonitoringAlertRequest,
@@ -793,7 +793,7 @@ async def provision_monitoring_alert_route(
     "/provision/custom",
     response_model=ProvisionWazuhMonitoringAlertResponse,
     description="Provisions custom monitoring alerts.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_custom_monitoring_alert_route(
     request: CustomMonitoringAlertProvisionModel,
@@ -830,7 +830,7 @@ async def provision_custom_monitoring_alert_route(
     "/provision/testing",
     response_model=ProvisionWazuhMonitoringAlertResponse,
     description="Used for testing purposes. To test, upload a JSON document.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_monitoring_alert_testing_route(
     request: dict,

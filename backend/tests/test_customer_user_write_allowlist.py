@@ -64,9 +64,6 @@ ALLOWED_CUSTOMER_USER_WRITES = frozenset(
         ("POST", "/api/agents/{agent_id}/noncritical"),
         # Reads that take a body, so they are POSTs. They change nothing.
         ("POST", "/api/siem/dashboards/panel-data"),
-        ("POST", "/api/copilot_searches/by-ids"),
-        ("POST", "/api/copilot_searches/provision/graylog/check"),
-        ("POST", "/api/copilot_searches/catalog/wazuh-rules/test"),
     },
 )
 
@@ -82,6 +79,11 @@ ANALYST_ONLY_WRITES = frozenset(
         ("PUT", "/api/incidents/db_operations/case/customer-code"),
         ("POST", "/api/incidents/db_operations/case/notification"),
         ("POST", "/api/copilot_searches/refresh"),
+        # Detection rules, catalog and logtest are internal SOC information (owner's rule, 14/12/2026),
+        # even where the POST only reads.
+        ("POST", "/api/copilot_searches/by-ids"),
+        ("POST", "/api/copilot_searches/provision/graylog/check"),
+        ("POST", "/api/copilot_searches/catalog/wazuh-rules/test"),
     },
 )
 

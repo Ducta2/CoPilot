@@ -43,6 +43,8 @@ from app.integrations.github_audit.schema.github_audit import GitHubAuditSummary
 from app.integrations.github_audit.services.github_audit import run_github_audit
 from app.integrations.github_audit.services.github_audit import run_github_audit_summary
 from app.middleware.customer_access import customer_access_handler
+from app.middleware.customer_access import enforce_owned_object_access
+from app.middleware.customer_access import scoped_customer_codes
 from app.middleware.customer_access import verify_optional_customer_code_access
 from app.middleware.customer_query import customer_codes_query
 
@@ -56,7 +58,7 @@ github_audit_router = APIRouter()
     "/config",
     response_model=GitHubAuditConfigResponse,
     description="Create a new GitHub Audit configuration for a customer",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_config(
     config: GitHubAuditConfigCreate,
@@ -120,13 +122,17 @@ async def create_config(
 )
 async def get_configs(
     customer_codes: Optional[List[str]] = Depends(customer_codes_query),
+    current_user: User = Depends(AuthHandler().get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> GitHubAuditConfigResponse:
-    """Get all GitHub Audit configurations, optionally filtered by one or more customers."""
-    query = select(GitHubAuditConfig)
+    """Get the GitHub Audit configurations of the customers the caller may see, optionally narrowed further."""
+    scoped_codes = await scoped_customer_codes(current_user, customer_codes, session)
+    if scoped_codes == []:
+        return GitHubAuditConfigResponse(success=True, message="Found 0 configuration(s)", configs=[])
 
-    if customer_codes:
-        query = query.where(GitHubAuditConfig.customer_code.in_(customer_codes))
+    query = select(GitHubAuditConfig)
+    if scoped_codes is not None:
+        query = query.where(GitHubAuditConfig.customer_code.in_(scoped_codes))
 
     result = await session.execute(query)
     configs = result.scalars().all()
@@ -151,6 +157,7 @@ async def get_configs(
 )
 async def get_config(
     config_id: int = Path(..., description="Configuration ID"),
+    current_user: User = Depends(AuthHandler().get_current_user),
     session: AsyncSession = Depends(get_db),
 ) -> GitHubAuditConfigResponse:
     """Get a specific GitHub Audit configuration by ID."""
@@ -161,6 +168,7 @@ async def get_config(
 
     if not config:
         raise HTTPException(status_code=404, detail="Configuration not found")
+    await enforce_owned_object_access(current_user, config.customer_code, session, subject="this GitHub Audit configuration")
 
     # Mask token
     if config.github_token:
@@ -177,7 +185,7 @@ async def get_config(
     "/config/{config_id}",
     response_model=GitHubAuditConfigResponse,
     description="Update a GitHub Audit configuration",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def update_config(
     config_update: GitHubAuditConfigUpdate,
@@ -258,7 +266,7 @@ async def delete_config(
     "/config/{config_id}/audit",
     response_model=GitHubAuditResponse,
     description="Run a GitHub audit using a saved configuration",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def run_audit_from_config(
     config_id: int = Path(..., description="Configuration ID"),
@@ -373,7 +381,7 @@ async def run_audit_from_config(
     "/audit",
     response_model=GitHubAuditResponse,
     description="Run a one-time GitHub audit (without saving config)",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def run_audit_adhoc(
     request: GitHubAuditRequest,
@@ -393,7 +401,7 @@ async def run_audit_adhoc(
     "/config/{config_id}/audit/summary",
     response_model=GitHubAuditSummaryResponse,
     description="Run a GitHub audit and return summary only",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def run_audit_summary_from_config(
     config_id: int = Path(..., description="Configuration ID"),
@@ -609,7 +617,7 @@ async def delete_report(
     "/config/{config_id}/exclusions",
     response_model=GitHubAuditExclusionResponse,
     description="Add an exclusion rule for a specific audit check",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_exclusion(
     exclusion: GitHubAuditExclusionCreate,
@@ -685,7 +693,7 @@ async def get_exclusions(
     "/exclusions/{exclusion_id}",
     response_model=GitHubAuditExclusionResponse,
     description="Update an exclusion rule",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def update_exclusion(
     exclusion_update: GitHubAuditExclusionUpdate,
@@ -747,7 +755,7 @@ async def delete_exclusion(
     "/config/{config_id}/baselines",
     response_model=GitHubAuditBaselineResponse,
     description="Create a baseline from a previous audit report",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_baseline(
     baseline: GitHubAuditBaselineCreate,

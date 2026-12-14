@@ -91,7 +91,7 @@ def extract_sentinelone_keys(
     "/graylog/provision/sentinelone",
     response_model=ProvisionSentinelOneResponse,
     description="Provision SentinelOne for the customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_sentinelone_route(
     provision_sentinelone_request: ProvisionSentinelOneRequest,

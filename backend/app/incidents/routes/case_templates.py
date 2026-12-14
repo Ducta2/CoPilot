@@ -42,6 +42,9 @@ from app.incidents.services.template_suggestions import DEFAULT_SUGGESTION_LIMIT
 # Scope guard applied to every route on this router. Returns the username,
 # which we use as the audit actor for create operations.
 _require_admin_or_analyst = AuthHandler().require_any_scope("admin", "analyst")
+# Writing templates is administration (owner's rule, 14/12/2026): analysts apply them, admins
+# shape them. Added on top of the router guard, so a write needs both, i.e. admin.
+_require_admin = AuthHandler().require_any_scope("admin")
 
 case_templates_router = APIRouter(
     dependencies=[Security(_require_admin_or_analyst)],
@@ -89,7 +92,7 @@ async def list_case_templates(
 async def create_case_template(
     request: CaseTemplateCreate,
     db: AsyncSession = Depends(get_db),
-    actor: str = Security(_require_admin_or_analyst),
+    actor: str = Security(_require_admin),
 ) -> CaseTemplateOperationResponse:
     return await service.create_template(request=request, actor=actor, session=db)
 
@@ -209,7 +212,7 @@ async def refresh_library_endpoint() -> CaseTemplateLibraryRefreshResponse:
 async def import_library_entry_endpoint(
     key: str,
     db: AsyncSession = Depends(get_db),
-    actor: str = Security(_require_admin_or_analyst),
+    actor: str = Security(_require_admin),
 ) -> CaseTemplateOperationResponse:
     entry = await template_library.get_library_entry(key)
     if entry is None:
@@ -326,6 +329,7 @@ async def get_case_template(
     "/{template_id}",
     response_model=CaseTemplateOperationResponse,
     description="Partial update of template metadata. Tasks are managed via the task endpoints.",
+    dependencies=[Security(_require_admin)],
 )
 async def update_case_template(
     template_id: int,
@@ -342,6 +346,7 @@ async def update_case_template(
         "Delete a template and its template tasks. Existing CaseTask snapshots on real cases "
         "are preserved (template_task_id is set to NULL on those rows so audit history survives)."
     ),
+    dependencies=[Security(_require_admin)],
 )
 async def delete_case_template(
     template_id: int,
@@ -359,6 +364,7 @@ async def delete_case_template(
     "/{template_id}/tasks",
     response_model=CaseTemplateTaskOperationResponse,
     description="Add a task to an existing template.",
+    dependencies=[Security(_require_admin)],
 )
 async def add_case_template_task(
     template_id: int,
@@ -372,6 +378,7 @@ async def add_case_template_task(
     "/tasks/{task_id}",
     response_model=CaseTemplateTaskOperationResponse,
     description="Partial update of a template task definition.",
+    dependencies=[Security(_require_admin)],
 )
 async def update_case_template_task(
     task_id: int,
@@ -385,6 +392,7 @@ async def update_case_template_task(
     "/tasks/{task_id}",
     response_model=CaseTemplateTaskOperationResponse,
     description="Delete a template task. Existing CaseTask snapshots on real cases keep their data.",
+    dependencies=[Security(_require_admin)],
 )
 async def delete_case_template_task(
     task_id: int,
@@ -400,6 +408,7 @@ async def delete_case_template_task(
         "Reorder tasks within a template. Pass the full ordered list of task IDs; "
         "tasks not included keep their existing order_index value."
     ),
+    dependencies=[Security(_require_admin)],
 )
 async def reorder_case_template_tasks(
     template_id: int,

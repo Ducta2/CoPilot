@@ -19,7 +19,7 @@ integration_cato_provision_scheduler_router = APIRouter()
     "/provision",
     response_model=ProvisionCatoResponse,
     description="Provision a Cato integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_Cato_route(
     provision_cato_request: ProvisionCatoRequest,

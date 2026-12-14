@@ -252,7 +252,7 @@ def test_provisioning_still_reads_the_secret_from_the_internal_response():
 def _update_integration(client, value):
     return client.put(
         f"/integrations/update_integration/{CC}",
-        headers=ANA,
+        headers=ADMIN,  # integration writes are admin only (14/12/2026)
         json={"integration_name": "Mimecast", "integration_auth_keys": [{"auth_key_name": "API_KEY", "auth_value": value}]},
     )
 

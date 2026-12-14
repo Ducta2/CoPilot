@@ -82,7 +82,7 @@ def extract_crowdstrike_auth_keys(
     "/provision",
     response_model=ProvisionCrowdstrikeResponse,
     description="Provision Crowdstrike integration for a customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_crowdstrike_route(
     provision_crowdstrike_request: ProvisionCrowdstrikeRequest,

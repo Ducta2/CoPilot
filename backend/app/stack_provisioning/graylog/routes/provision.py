@@ -39,7 +39,7 @@ async def get_available_content_packs_route() -> AvailableContentPacksResponse:
     "/graylog/provision/content_pack",
     response_model=ProvisionGraylogResponse,
     description="Provision the Content Pack in the Graylog instance",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_content_pack_route(
     content_pack_request: ProvisionContentPackRequest,

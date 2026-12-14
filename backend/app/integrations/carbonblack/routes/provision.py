@@ -22,7 +22,7 @@ integration_carbonblack_provision_scheduler_router = APIRouter()
     "/provision",
     response_model=ProvisionCarbonBlackResponse,
     description="Provision a CarbonBlack integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_carbonblack_route(
     provision_carbonblack_request: ProvisionCarbonBlackRequest,

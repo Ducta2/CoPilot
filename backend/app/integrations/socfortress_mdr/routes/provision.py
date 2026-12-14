@@ -61,7 +61,7 @@ def extract_collector_uuid(customer_integration: CustomerIntegrations) -> str:
     "/provision",
     response_model=ProvisionSOCFortressMDRResponse,
     description="Provision SOCFortress MDR integration for a customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_socfortress_mdr_route(
     provision_request: ProvisionSOCFortressMDRRequest,

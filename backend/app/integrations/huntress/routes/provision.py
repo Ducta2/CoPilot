@@ -19,7 +19,7 @@ integration_huntress_provision_scheduler_router = APIRouter()
     "/provision",
     response_model=ProvisionHuntressResponse,
     description="Provision a Huntress integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_huntress_route(
     provision_huntress_request: ProvisionHuntressRequest,

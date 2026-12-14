@@ -87,7 +87,7 @@ def extract_sonicwall_keys(
     "/graylog/provision/sonicwall",
     response_model=ProvisionSonicwallResponse,
     description="Provision SonicWall for the customer. Uses Graylog-Network instance for all Graylog operations.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_sonicwall_route(
     provision_sonicwall_request: ProvisionSonicwallRequest,

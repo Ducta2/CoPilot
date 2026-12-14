@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm import selectinload
 from sqlmodel import select
 
+from app.auth.models.users import SOC_ROLES
 from app.auth.models.users import Password
 from app.auth.models.users import Role
 from app.auth.models.users import User
@@ -70,6 +71,19 @@ async def select_all_users(search: Optional[str] = None, limit: Optional[int] = 
         statement = apply_search_limit(statement, SearchParams(search=search, limit=limit), User.username, User.email)
         result = await session.execute(statement)
         return result.scalars().all()
+
+
+async def select_assignable_users(search: Optional[str] = None, limit: Optional[int] = None) -> List[tuple]:
+    """``(id, username)`` of the SOC users (admin, analyst) an alert or case can be assigned to.
+
+    The narrow counterpart of ``select_all_users`` for assignee pickers: no email, role or
+    last login, and never the scheduler or a customer portal account.
+    """
+    async with AsyncSession(async_engine) as session:
+        statement = select(User.id, User.username).where(User.role_id.in_([role.value for role in SOC_ROLES])).order_by(User.username)
+        statement = apply_search_limit(statement, SearchParams(search=search, limit=limit), User.username)
+        result = await session.execute(statement)
+        return [(row[0], row[1]) for row in result.all()]
 
 
 async def find_user(name: str):

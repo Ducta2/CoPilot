@@ -38,7 +38,7 @@ async def get_available_checks_route() -> AvailableInfluxDBChecksResponse:
     "/influxdb/provision/check",
     response_model=ProvisionInfluxDBResponse,
     description="Provision a monitoring check in the InfluxDB instance",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_check_route(
     check_request: ProvisionInfluxDBCheckRequest,
@@ -54,7 +54,7 @@ async def provision_check_route(
     "/influxdb/provision/checks",
     response_model=ProvisionInfluxDBResponse,
     description="Provision all available monitoring checks in the InfluxDB instance",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_all_checks_route(
     check_request: ProvisionInfluxDBAllChecksRequest,

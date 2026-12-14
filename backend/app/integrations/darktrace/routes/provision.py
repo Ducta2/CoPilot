@@ -19,7 +19,7 @@ integration_darktrace_provision_router = APIRouter()
     "/provision",
     response_model=ProvisionDarktraceResponse,
     description="Provision a Darktrace integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_darktrace_route(
     provision_darktrace_request: ProvisionDarktraceRequest,

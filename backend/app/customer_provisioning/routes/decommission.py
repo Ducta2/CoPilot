@@ -56,7 +56,7 @@ async def check_customermeta_exists(
     response_model=DecommissionCustomerResponse,
     description="Decommission Customer",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         # `customer_code` arrives as a query param here (via check_customermeta_exists),
         # which the dependency reads the same way it reads a path param. Tearing down a
         # tenant's stack is the most destructive per-customer action in the product.

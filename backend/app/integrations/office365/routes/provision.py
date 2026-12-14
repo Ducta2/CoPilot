@@ -87,7 +87,7 @@ def extract_office365_auth_keys(
     "/provision",
     response_model=ProvisionOffice365Response,
     description="Provision Office365 integration for a customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_office365_route(
     provision_office365_request: ProvisionOffice365Request,

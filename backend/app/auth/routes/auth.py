@@ -23,6 +23,8 @@ from app.auth.schema.auth import Token
 from app.auth.schema.auth import UpdateUserRoleRequest
 from app.auth.schema.auth import UserLoginResponse
 from app.auth.schema.auth import UserResponse
+from app.auth.schema.user import AssignableUser
+from app.auth.schema.user import AssignableUsersResponse
 from app.auth.schema.user import UserBaseResponse
 from app.auth.schema.user import UserDetailResponse
 from app.auth.services.totp import is_2fa_enabled
@@ -31,6 +33,7 @@ from app.auth.services.universal import find_user
 from app.auth.services.universal import get_customer_codes_for_user
 from app.auth.services.universal import get_user_by_id
 from app.auth.services.universal import select_all_users
+from app.auth.services.universal import select_assignable_users
 from app.auth.services.universal import update_last_login
 from app.auth.services.universal import user_to_base_dict
 from app.auth.utils import AuthHandler
@@ -323,12 +326,13 @@ async def login(user: UserLogin, session: AsyncSession = Depends(get_db)):
     return {"token": token, "success": True, "message": "Login successful"}
 
 
-# Get all users
+# Get all users. Admin only (owner's rule, 14/12/2026): the full list carries emails, roles,
+# last logins and customer portal accounts. Assignee pickers use /users/assignable.
 @auth_router.get(
     "/users",
     response_model=UserBaseResponse,
     description="Get all users",
-    dependencies=[Security(AuthHandler().require_any_scope("analyst", "admin"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def get_users(
     search_params: SearchParams = Depends(search_query),
@@ -358,6 +362,22 @@ async def get_users(
     return UserBaseResponse(
         users=user_list,
         message="Users retrieved successfully",
+        success=True,
+    )
+
+
+# Declared before /users/{user_id}: that route's int path parameter would otherwise answer 422.
+@auth_router.get(
+    "/users/assignable",
+    response_model=AssignableUsersResponse,
+    description="SOC users (admin, analyst) an alert or case can be assigned to: id and username only",
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+)
+async def get_assignable_users(search_params: SearchParams = Depends(search_query)) -> AssignableUsersResponse:
+    users = await select_assignable_users(search=search_params.search, limit=search_params.limit)
+    return AssignableUsersResponse(
+        users=[AssignableUser(id=user_id, username=username) for user_id, username in users],
+        message="Assignable users retrieved successfully",
         success=True,
     )
 

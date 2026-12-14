@@ -1000,7 +1000,7 @@ async def get_customer_integrations_meta_by_customer_code(
     "/create_integration",
     response_model=CustomerIntegrationCreateResponse,
     description="Create a new customer integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_integration(
     customer_integration_create: CustomerIntegrationCreate,
@@ -1087,7 +1087,7 @@ async def create_integration(
     "/create_integration_meta",
     response_model=CustomerIntegrationsMetaResponse,
     description="Create a new customer integration metadata.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def create_integration_meta(
     customer_integration_meta: CustomerIntegrationsMetaSchema,
@@ -1128,7 +1128,7 @@ async def create_integration_meta(
     response_model=CustomerIntegrationCreateResponse,
     description="Update a customer integration.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -1210,7 +1210,7 @@ async def update_integration(
     "/available_integrations",
     response_model=AvailableIntegrationsResponse,
     description="Update an available integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def update_available_integrations(
     available_integrations: List[AvailableIntegrations],
@@ -1385,7 +1385,7 @@ async def _cleanup_integration_infrastructure(
     "/delete_integration",
     response_model=CustomerIntegrationDeleteResponse,
     description="Delete a customer integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def delete_integration(
     delete_customer_integration: DeleteCustomerIntegration,
@@ -1700,7 +1700,7 @@ async def get_meta_auto(
     "/update_meta_auto",
     response_model=UpdateMetaResponse,
     description="Automatically update integration or network connector metadata based on integration name",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def update_meta_auto(
     update_request: UpdateMetaAutoRequest,

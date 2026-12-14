@@ -186,6 +186,8 @@ from app.middleware.search_query import SearchParams
 from app.middleware.search_query import filter_and_limit
 from app.middleware.search_query import search_query
 
+# No route here admits customer_user (owner's rule, 14/12/2026): detection rules, catalog,
+# coverage and logtest are internal SOC information. tests/test_admin_only_routes.py pins it.
 copilot_searches_router = APIRouter()
 
 
@@ -228,7 +230,7 @@ async def check_if_event_definition_exists(event_definition_title: str) -> bool:
     "",
     response_model=RuleListResponse,
     description="List all detection rules with optional filtering",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_rules(
     platform: PlatformFilter = Query(
@@ -299,7 +301,7 @@ async def list_rules(
     "/linux",
     response_model=RuleListResponse,
     description="List all Linux detection rules",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_linux_rules(
     status: Optional[RuleStatus] = Query(None),
@@ -329,7 +331,7 @@ async def list_linux_rules(
     "/windows",
     response_model=RuleListResponse,
     description="List all Windows detection rules",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_windows_rules(
     status: Optional[RuleStatus] = Query(None),
@@ -359,7 +361,7 @@ async def list_windows_rules(
     "/powershell",
     response_model=RuleListResponse,
     description="List all PowerShell detection rules",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_powershell_rules(
     status: Optional[RuleStatus] = Query(None),
@@ -389,7 +391,7 @@ async def list_powershell_rules(
     "/cve",
     response_model=RuleListResponse,
     description="List all detection rules that have CVE tags",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_cve_rules(
     status: Optional[RuleStatus] = Query(None),
@@ -430,7 +432,7 @@ async def list_cve_rules(
     "/stats",
     response_model=RuleStatsResponse,
     description="Get statistics about loaded detection rules",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_rule_stats():
     """Get statistics about loaded detection rules."""
@@ -443,7 +445,7 @@ async def get_rule_stats():
     "/categories",
     response_model=RuleCategoriesResponse,
     description="List the detection categories (detections/ folders) available in the rules repo",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_rule_categories():
     """
@@ -464,7 +466,7 @@ async def list_rule_categories():
     "/id/{rule_id}",
     response_model=RuleDetailResponse,
     description="Get full details of a specific rule by its ID",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_rule_by_id_endpoint(rule_id: str):
     """
@@ -487,7 +489,7 @@ async def get_rule_by_id_endpoint(rule_id: str):
     "/name/{rule_name:path}",
     response_model=RuleDetailResponse,
     description="Get full details of a specific rule by its name",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_rule_by_name_endpoint(rule_name: str):
     """
@@ -515,7 +517,7 @@ async def get_rule_by_name_endpoint(rule_name: str):
     "/by-ids",
     response_model=RulesByIdsResponse,
     description="Fetch many rule summaries by ID in a single request",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_rules_by_ids_endpoint(request: RulesByIdsRequest):
     """
@@ -534,7 +536,7 @@ async def get_rules_by_ids_endpoint(request: RulesByIdsRequest):
     "/mitre/coverage",
     response_model=MitreCoverageResponse,
     description="MITRE ATT&CK matrix with per-technique rule coverage from CoPilot Searches",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_mitre_coverage(
     platform: PlatformFilter = Query(
@@ -604,7 +606,7 @@ async def refresh_mitre_matrix():
     "/mitre/{technique_id}",
     response_model=RuleListResponse,
     description="Get all rules that detect a specific MITRE ATT&CK technique",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_rules_by_mitre(
     technique_id: str,
@@ -766,7 +768,7 @@ async def generate_graylog_query_endpoint(request: ExecuteGraylogQueryRequest):
     "/provision/graylog/check",
     response_model=GraylogProvisioningStatusResponse,
     description="For a list of rule IDs, return which ones already have a matching Graylog event definition",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def check_graylog_provisioning_status(request: RulesByIdsRequest):
     """
@@ -1012,7 +1014,7 @@ async def provision_graylog_alert(request: ProvisionGraylogAlertRequest):
     "/catalog/stats",
     response_model=CatalogStatsResponse,
     description="Catalog overview counts (detections, stories, products, data sources, tactics).",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_stats_endpoint() -> CatalogStatsResponse:
     try:
@@ -1030,7 +1032,7 @@ async def get_catalog_stats_endpoint() -> CatalogStatsResponse:
         "per-story summary fields (data sources, tactics, products, latest date, "
         "detection count). Mirrors Splunk's Analytic Stories index table."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_catalog_stories_endpoint(
     search_params: SearchParams = Depends(search_query),
@@ -1056,7 +1058,7 @@ async def list_catalog_stories_endpoint(
         "and metadata. ``story_name`` is the raw tag value (case-sensitive); "
         "the route accepts arbitrary characters including spaces."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_story_detail_endpoint(story_name: str) -> CatalogStoryDetailResponse:
     try:
@@ -1101,7 +1103,7 @@ async def get_catalog_story_detail_endpoint(story_name: str) -> CatalogStoryDeta
         "the UI can render an inline empty state instead of erroring."
     ),
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user")),
+        Security(AuthHandler().require_any_scope("admin", "analyst")),
         Depends(verify_optional_customer_code_access),
     ],
 )
@@ -1148,7 +1150,7 @@ async def list_catalog_wazuh_rules_endpoint(
         "(if_sid / match / regex / decoded_as / etc.). Served entirely from "
         "the in-memory cache — no second call to the Wazuh Manager."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_wazuh_rule_endpoint(rule_id: int) -> CatalogWazuhRuleDetailResponse:
     try:
@@ -1180,7 +1182,7 @@ async def get_catalog_wazuh_rule_endpoint(rule_id: int) -> CatalogWazuhRuleDetai
         "for T1059). Use this surface to spot detection gaps that warrant "
         "new rule authoring."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_catalog_coverage_gaps_endpoint() -> CatalogCoverageGapsResponse:
     try:
@@ -1198,7 +1200,7 @@ async def list_catalog_coverage_gaps_endpoint() -> CatalogCoverageGapsResponse:
     "/catalog/coverage-gaps/{technique_id}",
     response_model=CatalogCoverageGapDetailResponse,
     description="Get a single MITRE coverage gap by technique ID.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_coverage_gap_endpoint(technique_id: str) -> CatalogCoverageGapDetailResponse:
     gap = await get_coverage_gap(technique_id)
@@ -1229,7 +1231,7 @@ async def get_catalog_coverage_gap_endpoint(technique_id: str) -> CatalogCoverag
         "by (PCI DSS, HIPAA, NIST 800-53, GDPR, TSC, GPG13). Drives the "
         "framework selector dropdown on the Compliance tab."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def list_catalog_compliance_frameworks_endpoint() -> CatalogComplianceFrameworksResponse:
     return CatalogComplianceFrameworksResponse(
@@ -1249,7 +1251,7 @@ async def list_catalog_compliance_frameworks_endpoint() -> CatalogComplianceFram
         "PCI DSS 10.2.4 and how active are they?`` in one round-trip. Rules "
         "without any control values for the framework are excluded."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_compliance_endpoint(framework: str) -> CatalogComplianceResponse:
     try:
@@ -1277,7 +1279,7 @@ async def get_catalog_compliance_endpoint(framework: str) -> CatalogComplianceRe
         "(e.g. PCI DSS 10.2.4 → rule IDs + firing hits). Uses ``{control:path}`` "
         "so dotted control IDs are tolerated."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def get_catalog_compliance_group_endpoint(
     framework: str,
@@ -1320,7 +1322,7 @@ async def get_catalog_compliance_group_endpoint(
         "tactic-name enrichment so the result panel matches the catalog "
         "elsewhere."
     ),
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst", "customer_user"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
 )
 async def run_catalog_logtest_endpoint(request: CatalogLogTestRequest) -> CatalogLogTestResponse:
     try:

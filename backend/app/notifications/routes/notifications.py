@@ -5,8 +5,9 @@ Two surfaces:
 
   /customers/{customer_code}/notification_routes
   /customers/{customer_code}/notification_dispatch_log
-        admin/analyst CRUD + read-only audit view, used by the CoPilot
-        frontend's per-customer Notifications tab.
+        CRUD + read-only audit view, used by the CoPilot frontend's
+        per-customer Notifications tab. Reads are admin/analyst; writes
+        (routes, test sends, Shuffle integrations) are admin only.
 
   /notifications/dispatch
         called by Talon (NanoClaw) after every successful investigation.
@@ -99,7 +100,7 @@ async def list_routes_route(
     response_model=NotificationRouteResponse,
     description="Create a new notification route for a customer.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -128,7 +129,7 @@ async def create_route_route(
     response_model=NotificationRouteResponse,
     description="Update an existing notification route. Only fields included in the body are modified.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -150,7 +151,7 @@ async def update_route_route(
     "/customers/{customer_code}/notification_routes/{route_id}",
     description="Delete a notification route. Dispatch log entries for the route are retained.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -171,7 +172,7 @@ async def delete_route_route(
         "recorded in the dispatch log, exactly like a live notification."
     ),
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -515,7 +516,7 @@ async def list_shuffle_integrations_route(
     response_model=ShuffleIntegrationResponse,
     description="Create a new Shuffle integration for a customer (records the customer's Shuffle Org-Id).",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -544,7 +545,7 @@ async def create_shuffle_integration_route(
     response_model=ShuffleIntegrationResponse,
     description="Update an existing Shuffle integration. Only fields included in the body are modified.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )
@@ -566,7 +567,7 @@ async def update_shuffle_integration_route(
     "/customers/{customer_code}/shuffle_integrations/{integration_id}",
     description="Delete a Shuffle integration. Refused if any notification routes reference it.",
     dependencies=[
-        Security(AuthHandler().require_any_scope("admin", "analyst")),
+        Security(AuthHandler().require_any_scope("admin")),
         Depends(verify_customer_code_access),
     ],
 )

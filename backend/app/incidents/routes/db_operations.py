@@ -302,13 +302,18 @@ async def get_customer_ai_trigger_endpoint(
 @incidents_db_operations_router.put(
     "/ai_trigger",
     response_model=AITriggerResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def put_customer_ai_trigger_endpoint(
     notification: PutAITrigger,
     _customer: Customers = Depends(check_customer_exists),
+    current_user: User = Depends(AuthHandler().get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # The row written is the body's customer; the query's `customer_code` only fed
+    # check_customer_exists. Both must name the same tenant, and the caller must hold it.
+    _ensure_put_targets_one_customer(_customer.customer_code, notification.customer_code)
+    await _ensure_customer_access(notification.customer_code, current_user, db)
     await put_customer_ai_trigger(notification, db)
     return AITriggerResponse(
         ai_triggers=await get_customer_ai_trigger(notification.customer_code, db),
@@ -340,13 +345,18 @@ async def get_customer_notification_endpoint(
 @incidents_db_operations_router.put(
     "/notification",
     response_model=NotificationResponse,
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def put_customer_notification_endpoint(
     notification: PutNotification,
     _customer: Customers = Depends(check_customer_exists),
+    current_user: User = Depends(AuthHandler().get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    # The row written is the body's customer; the query's `customer_code` only fed
+    # check_customer_exists. Both must name the same tenant, and the caller must hold it.
+    _ensure_put_targets_one_customer(_customer.customer_code, notification.customer_code)
+    await _ensure_customer_access(notification.customer_code, current_user, db)
     await put_customer_notification(notification, db)
     return NotificationResponse(
         notifications=await get_customer_notification(notification.customer_code, db),
@@ -408,7 +418,7 @@ async def get_configured_sources(session: AsyncSession = Depends(get_db)):
 
 @incidents_db_operations_router.delete(
     "/configured/sources/{source}",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def delete_configured_source(source: str, session: AsyncSession = Depends(get_db)):
     # Fully deletes the configured sources `field_names`, `asset_name`, timefield_name`, alert_title_name`
@@ -3305,6 +3315,12 @@ async def _ensure_alert_access(alert_id: int, current_user: User, db: AsyncSessi
             detail=f"Access denied to alert {alert_id} - insufficient customer permissions",
         )
     return alert
+
+
+def _ensure_put_targets_one_customer(query_customer_code: str, body_customer_code: str) -> None:
+    """400 when a per-customer settings PUT names one customer in the query and another in the body."""
+    if query_customer_code != body_customer_code:
+        raise HTTPException(status_code=400, detail="customer_code in the query and the body must match")
 
 
 async def _ensure_customer_access(customer_code: str, current_user: User, db: AsyncSession) -> None:

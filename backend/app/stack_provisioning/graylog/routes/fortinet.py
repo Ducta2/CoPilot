@@ -87,7 +87,7 @@ def extract_fortinet_keys(
     "/graylog/provision/fortinet",
     response_model=ProvisionFortinetResponse,
     description="Provision Fortinet for the customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_fortinet_route(
     provision_fortinet_request: ProvisionFortinetRequest,

@@ -19,7 +19,7 @@ integration_sap_siem_provision_scheduler_router = APIRouter()
     "/provision",
     response_model=ProvisionSapSiemResponse,
     description="Provision a SAP SIEM integration.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_sap_siem_route(
     provision_sap_siem_request: ProvisionSapSiemRequest,

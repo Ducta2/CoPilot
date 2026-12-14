@@ -92,7 +92,7 @@ def extract_defender_for_endpoint_auth_keys(
     "/provision",
     response_model=ProvisionDefenderForEndpointResponse,
     description="Provision DefenderForEndpoint integration for a customer.",
-    dependencies=[Security(AuthHandler().require_any_scope("admin", "analyst"))],
+    dependencies=[Security(AuthHandler().require_any_scope("admin"))],
 )
 async def provision_defender_for_endpoint_route(
     provision_defender_for_endpoint_request: ProvisionDefenderForEndpointRequest,
