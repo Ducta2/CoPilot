@@ -35,8 +35,9 @@ cd backend && uvicorn copilot:app --port 5000
 E2E_ADMIN_PASSWORD='<admin password>' pnpm test:e2e
 ```
 
-The admin password is generated on the backend's **first boot** and printed only to its
-log — search it for `Admin user password:`.
+The admin password is generated on the backend's **first boot** and written to an
+owner-only file, `ADMIN_INITIAL_PASSWORD_FILE` (default `/opt/logs/initial-admin-password`
+inside the backend container); the log names the file but never prints the password.
 
 ### Setting it once instead of every run
 

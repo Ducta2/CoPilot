@@ -1,3 +1,4 @@
+import os
 from typing import List
 from typing import Optional
 
@@ -19,6 +20,24 @@ from app.middleware.search_query import SearchParams
 from app.middleware.search_query import apply_search_limit
 
 passwords_in_memory = {}
+
+ADMIN_INITIAL_PASSWORD_FILE_ENV = "ADMIN_INITIAL_PASSWORD_FILE"
+DEFAULT_ADMIN_INITIAL_PASSWORD_FILE = "/opt/logs/initial-admin-password"
+
+
+def _write_initial_admin_password(password: str) -> str:
+    """Write the first admin password to an owner-only file and return its path.
+
+    An existing file is kept: it belongs to an earlier first boot and may be the only copy.
+    """
+    path = os.environ.get(ADMIN_INITIAL_PASSWORD_FILE_ENV) or DEFAULT_ADMIN_INITIAL_PASSWORD_FILE
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return f"{path} (already present, left unchanged)"
+    with os.fdopen(fd, "w") as handle:
+        handle.write(password + "\n")
+    return path
 
 
 def select_all_users_sync(session: Session) -> List[User]:
@@ -211,7 +230,8 @@ async def create_admin_user(session: AsyncSession):
         admin_username = admin_user.username
         await session.commit()
         logger.info(f"Added new admin user with username: {admin_username}")
-        logger.info(f"Admin user password: {password_model}")
+        # TMGS: never log the password; hand it to the operator through an owner-only file.
+        logger.warning(f"Initial admin password written to {_write_initial_admin_password(password_model.plain)}")
     else:
         logger.info("Admin user already exists.")
     return
@@ -243,8 +263,8 @@ async def create_scheduler_user(session: AsyncSession):
         scheduler_username = scheduler_user.username
         password_plain = password_model.plain
         await session.commit()
+        # TMGS: the password lives only in this process's memory; it is never logged.
         logger.info(f"Added new scheduler user with username: {scheduler_username}")
-        logger.info(f"Scheduler user password: {password_plain}")
         passwords_in_memory["scheduler"] = password_plain
     else:
         logger.info("Scheduler user already exists.")
