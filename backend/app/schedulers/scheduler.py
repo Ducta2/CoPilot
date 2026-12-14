@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from apscheduler.events import EVENT_JOB_ERROR
 from apscheduler.events import EVENT_JOB_EXECUTED
@@ -129,6 +130,21 @@ def scheduler_listener(event):
 # Global variable to hold the scheduler instance
 scheduler_instance = None
 
+SCHEDULER_ENABLED_ENV = "TMGS_SCHEDULER_ENABLED"
+_FALSE_VALUES = {"0", "false", "no", "off"}
+
+
+def scheduler_enabled() -> bool:
+    """Whether this process may run scheduled jobs (TMGS).
+
+    Several backends can share one database — an API-only replica next to a worker, or a
+    new release running beside the old one during a cutover. Every backend runs the same
+    jobs, so two of them would collect, alert and sync twice. Setting
+    ``TMGS_SCHEDULER_ENABLED=false`` keeps a process from running any job. Unset or any
+    other value keeps the upstream behaviour (enabled).
+    """
+    return os.getenv(SCHEDULER_ENABLED_ENV, "true").strip().lower() not in _FALSE_VALUES
+
 
 async def init_scheduler():
     global scheduler_instance
@@ -147,6 +163,17 @@ async def init_scheduler():
             EVENT_JOB_EXECUTED | EVENT_JOB_MISSED | EVENT_JOB_ERROR,
         )
         scheduler_instance.configure(jobstores=jobstores, executors=executors)
+
+        if not scheduler_enabled():
+            # Started paused, never resumed: the shared job store stays readable for the
+            # scheduler page and the sidebar health, but this process runs no job and does
+            # not rewrite the job metadata or schedule that the worker owns. Routes and
+            # helpers reach this through get_scheduler_instance(), so the gate must live
+            # here and not only in the startup hook.
+            scheduler_instance.start(paused=True)
+            logger.warning(f"Scheduler disabled ({SCHEDULER_ENABLED_ENV}=false): job store readable, no job will run in this process.")
+            return scheduler_instance
+
         await initialize_job_metadata()
         logger.info("Scheduling enabled jobs...")
         await schedule_enabled_jobs(scheduler_instance)

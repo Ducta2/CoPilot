@@ -41,6 +41,25 @@ Job tạo alert tự động mở kết nối tới kho dữ liệu mỗi lượ
 - **Hỏi SOC**: khách hàng gửi câu hỏi về một alert hoặc case; SOC xem danh sách, bật tắt tính năng theo khách và đặt hạn mức hỏi mỗi ngày. Khi SOC bình luận vào alert hoặc case có câu hỏi đang mở, câu hỏi tự chuyển sang "đã trả lời". Lỗi ở bước đánh dấu này không chặn việc tạo bình luận.
 - **Self Service bộ cài EDR (Mức 1)**: người dùng khách tạo gói cài EDR có hạn 1, 7 hoặc 30 ngày, xem danh sách và thu hồi. Mức 1 nghĩa là chỉ ghi nhận gói, chưa cưỡng chế gì trên máy.
 
+### 2.5 Công tắc bộ lập lịch (14/12/2026)
+
+Biến môi trường `TMGS_SCHEDULER_ENABLED`. Không đặt, hoặc đặt bất kỳ giá trị nào khác `0/false/no/off`, thì giữ nguyên hành vi gốc: process chạy job.
+
+Khi đặt `false`:
+
+- Bộ lập lịch vẫn khởi động nhưng ở trạng thái tạm dừng, không bao giờ được mở lại. Trang Scheduler và chỉ báo sức khoẻ sidebar vẫn đọc được danh sách job từ kho job dùng chung.
+- Process này không chạy job nào, không ghi đè metadata hay lịch của job. Process worker giữ phần đó.
+- Công tắc nằm trong `init_scheduler`, không chỉ ở bước khởi động, vì các route và sidebar khởi tạo bộ lập lịch lười qua `get_scheduler_instance()`.
+
+Dùng khi nhiều backend chạy chung một DB: một bản chỉ phục vụ API đặt `false`, một bản worker để mặc định. Đây là cách chạy blue/green khi chuyển `.18` (xem `docs/plans/2026-12-14-runbook-chuyen-doi-18.md` ở repo frontend).
+
+Giới hạn:
+
+- Tạm dừng, chạy tiếp hay sửa lịch một job từ process API chỉ ghi vào kho job. Worker thấy thay đổi ở lần thức dậy kế tiếp, nên có độ trễ tới một chu kỳ job.
+- "Chạy ngay" một job từ process API chạy hàm đó ngay trong process API.
+
+Test: `tests/test_scheduler_enable_switch.py`.
+
 ## 3. Route mới
 
 Tất cả nằm dưới tiền tố `/api`. Scope hiện có: `admin`, `analyst`, `scheduler`, `customer_user`.
@@ -81,8 +100,9 @@ d1195a7b3c4e -> 7a6d5b0e1c01 (bảng customer_knowledge_item)
 ## 5. Việc cần làm khi triển khai
 
 1. Rebuild image backend rồi khởi động lại. Migration tự chạy lúc backend khởi động, không cần chạy tay.
-2. Biến môi trường mới `SELF_SERVICE_EDR_INSTALL_QUOTA`: số gói đang hiệu lực tối đa mỗi khách, mặc định 1000. Giá trị sai hoặc âm tự quay về 1000 và ghi cảnh báo. Đã có trong `.env.example`; đặt vào `.env` thật nếu muốn đổi.
-3. Kiểm tra sau triển khai:
+2. Biến `TMGS_SCHEDULER_ENABLED` (mục 2.5): để trống trên máy chỉ chạy một backend; đặt `false` trên mọi bản phụ dùng chung DB.
+3. Biến môi trường mới `SELF_SERVICE_EDR_INSTALL_QUOTA`: số gói đang hiệu lực tối đa mỗi khách, mặc định 1000. Giá trị sai hoặc âm tự quay về 1000 và ghi cảnh báo. Đã có trong `.env.example`; đặt vào `.env` thật nếu muốn đổi.
+4. Kiểm tra sau triển khai:
    - Dòng log "SSL shutdown timed out" giảm rõ rệt sau vài lượt của job tạo alert tự động.
    - Các route trước đây 500 (mục 2.2) không còn 500: gọi thử từng route, kết quả phải là 200, 502 hoặc 503 có thông báo tiếng Việt.
    - Các route GET tích hợp, kết nối mạng, meta khách không còn trường mật khẩu hay `auth_value`.
