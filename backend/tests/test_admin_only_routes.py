@@ -66,6 +66,9 @@ ADMIN_ONLY = frozenset(
         ("GET", "/api/customer_provisioning/provision/subscriptions"),
         ("GET", "/api/customer_provisioning/provision/{customer_code}"),
         ("PUT", "/api/customer_provisioning/update/office365_org_id/{customer_code}"),
+        # 5. Behaviour analytics: defining scenarios is SOC administration (customers only tune parameters).
+        ("POST", "/api/tmgs_uba/scenarios"),
+        ("PUT", "/api/tmgs_uba/scenarios/{scenario_id}"),
         ("POST", "/api/customer_provisioning/decommission"),
         ("GET", "/api/customer_provisioning/default_settings"),
         ("POST", "/api/customer_provisioning/default_settings"),
