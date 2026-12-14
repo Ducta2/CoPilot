@@ -76,6 +76,7 @@ from app.schedulers.services.refresh_sidebar_indicators import (
 from app.schedulers.services.refresh_wazuh_rules_cache import refresh_wazuh_rules_cache
 from app.schedulers.services.wazuh_index_resize import resize_wazuh_index_fields
 from app.schedulers.utils.universal import record_job_success
+from app.attack_chain.services.detector import invoke_attack_chain_detection
 from app.soc_management.services.notifier import notify_sla_transitions
 
 # Fire-and-forget `record_job_success` tasks are kept here for the lifetime of the write.
@@ -291,6 +292,14 @@ async def initialize_job_metadata():
                 "description": "Assembles the deployment-wide sidebar indicators so /status/sidebar reads them from memory.",
             },
             {
+                "job_id": "invoke_attack_chain_detection",
+                # TMGS attack chains: first-seen MITRE rules on one host across several kill-chain
+                # stages in 24h, per customer. Four hours matches the n8n L2-7 cadence it replaces.
+                "time_interval": 240,
+                "function": invoke_attack_chain_detection,
+                "description": "Correlates first-seen MITRE rules per host into attack chains and raises one alert per new lead.",
+            },
+            {
                 "job_id": "notify_sla_transitions",
                 # The SLA at-risk / breached notices (#1187). Two minutes keeps a notice
                 # within a couple of minutes of the transition; a pass reads only open
@@ -443,6 +452,7 @@ def get_function_by_name(function_name: str):
         "refresh_sidebar_health": refresh_sidebar_health,
         "refresh_sidebar_indicators": refresh_sidebar_indicators,
         "notify_sla_transitions": notify_sla_transitions,
+        "invoke_attack_chain_detection": invoke_attack_chain_detection,
         # Add other function mappings here
     }
     # Raise rather than returning a placeholder lambda: APScheduler's SQLAlchemy jobstore

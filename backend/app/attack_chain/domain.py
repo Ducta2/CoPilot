@@ -34,6 +34,22 @@ KILL_CHAIN = (
     "Exfiltration",
     "Impact",
 )
+VI_LABEL = {
+    "Reconnaissance": "Trinh sát",
+    "Resource Development": "Chuẩn bị hạ tầng",
+    "Initial Access": "Xâm nhập ban đầu",
+    "Execution": "Thực thi",
+    "Persistence": "Duy trì",
+    "Privilege Escalation": "Leo thang đặc quyền",
+    "Defense Evasion": "Né tránh phòng thủ",
+    "Credential Access": "Đánh cắp thông tin xác thực",
+    "Discovery": "Khám phá",
+    "Lateral Movement": "Di chuyển ngang",
+    "Collection": "Thu thập",
+    "Command and Control": "Điều khiển từ xa",
+    "Exfiltration": "Rò rỉ dữ liệu",
+    "Impact": "Phá hoại",
+}
 MAX_RULES = 25
 _MITRE = re.compile(r"T\d{4}(?:\.\d{3})?")
 _SECRET = re.compile(
