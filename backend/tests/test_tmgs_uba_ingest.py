@@ -43,7 +43,7 @@ def db(monkeypatch):
 
 
 def body(**kw):
-    base = dict(finding_id=7, customer_code="sotchn", alert_name="Hành vi bất thường: Dò mật khẩu một tài khoản — tài khoản an",
+    base = dict(finding_id=7, finding_key="a" * 32 + ":7", customer_code="sotchn", alert_name="Hành vi bất thường: Dò mật khẩu một tài khoản — tài khoản an",
                 alert_description="Dò mật khẩu.", severity="medium", scenario="brute_force_user", entity_kind="user", entity="an",
                 first="2026-12-14T11:55:00", last="2026-12-14T12:00:00", evidence={"count": 25})
     base.update(kw)
@@ -70,14 +70,17 @@ def test_a_finding_becomes_one_open_alert(db):
     assert len(rows) == 1 and r.alert_id == rows[0].id
     a = rows[0]
     assert (a.source, a.status, a.customer_code, a.assigned_to) == ("tmgs-uba", "OPEN", "sotchn", "")
-    assert a.alert_name.startswith("Hành vi bất thường") and "Mã phát hiện UBA: 7." in a.alert_description
+    assert a.alert_name.startswith("Hành vi bất thường") and "Mã phát hiện UBA: " + "a" * 32 + ":7." in a.alert_description
 
 
 def test_a_retried_delivery_returns_the_same_alert(db):
     first, again = call(db, body()), call(db, body())
     assert first.alert_id == again.alert_id and len(alerts(db)) == 1
-    call(db, body(finding_id=8))
+    call(db, body(finding_id=8, finding_key="a" * 32 + ":8"))
     assert len(alerts(db)) == 2
+    # a recreated UBA database restarts ids at 1 under a new install id: a new alert, not the old one
+    call(db, body(finding_id=7, finding_key="b" * 32 + ":7"))
+    assert len(alerts(db)) == 3
 
 
 @pytest.mark.parametrize("key", [None, "", "wrong" * 8])
@@ -105,3 +108,5 @@ def test_names_are_bounded():
         body(alert_name="x" * 241)
     with pytest.raises(ValueError):
         body(severity="critical")
+    with pytest.raises(ValueError):
+        body(finding_key="7")

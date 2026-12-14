@@ -1,5 +1,6 @@
 """Turn a live UBA finding into a SOC alert, once. The finding id is written into the description, so a delivery the
-UBA service retries (its earlier attempt committed but the answer was lost) finds the alert it already made."""
+UBA service retries (its earlier attempt committed but the answer was lost) finds the alert it already made. The key carries
+the UBA database's install id, so a recreated database never matches old alerts."""
 
 import hmac
 import os
@@ -31,7 +32,7 @@ async def ingest_finding(body: IngestRequest, session: AsyncSession) -> int:
     known = (await session.execute(select(Customers.customer_code).where(Customers.customer_code == body.customer_code))).first()
     if not known:
         raise HTTPException(status_code=404, detail="Customer not found")
-    token = f"Mã phát hiện UBA: {body.finding_id}."
+    token = f"Mã phát hiện UBA: {body.finding_key}."
     existing = (
         await session.execute(
             select(Alert.id).where(Alert.source == SOURCE, Alert.customer_code == body.customer_code, Alert.alert_description.contains(token)),

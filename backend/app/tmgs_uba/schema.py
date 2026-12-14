@@ -10,6 +10,8 @@ from pydantic import Field
 
 class IngestRequest(BaseModel):
     finding_id: int = Field(ge=1)
+    # "<install id>:<finding id>": unique even if the UBA database is recreated and ids restart at 1
+    finding_key: str = Field(pattern=r"^[0-9a-f]{32}:[0-9]+$", max_length=60)
     customer_code: str = Field(min_length=1, max_length=50)
     alert_name: str = Field(min_length=1, max_length=240)
     alert_description: str = Field(min_length=1, max_length=4000)
