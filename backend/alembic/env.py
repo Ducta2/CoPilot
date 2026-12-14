@@ -66,6 +66,7 @@ from app.network_connectors.models.network_connectors import NetworkConnectorsSe
 from app.network_connectors.models.network_connectors import (
     NetworkConnectorsSubscription,
 )
+from app.attack_chain.models import AttackChain  # noqa: F401
 from app.schedulers.models.scheduler import JobMetadata
 from app.soc_management.models.sla import AlertSlaTracking
 from app.soc_management.models.sla import CaseSlaTracking
