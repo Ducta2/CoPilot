@@ -123,6 +123,7 @@ from app.routers import wazuh_indexer
 from app.routers import wazuh_manager
 from app.schedulers.scheduler import get_scheduler_instance
 from app.schedulers.scheduler import init_scheduler
+from app.schedulers.scheduler import scheduler_enabled
 from app.schedulers.services.refresh_catalog_caches import warm_catalog_caches
 
 # from app.middleware.logger import log_requests
@@ -158,7 +159,12 @@ async def lifespan(_app: FastAPI):
     await create_available_integrations(async_engine)
     await create_available_network_connectors(async_engine)
     await ensure_admin_user(async_engine)
-    await ensure_scheduler_user(async_engine)
+    # The `scheduler` user's password lives only in the memory of the process that created it,
+    # and its jobs log in with it. A process that runs no job (TMGS_SCHEDULER_ENABLED=false) must
+    # neither create that user (its password would be unknown to the worker) nor remove it on
+    # shutdown (the worker's jobs would stop authenticating until the worker restarts).
+    if scheduler_enabled():
+        await ensure_scheduler_user(async_engine)
     # Built-in message templates (#1038). Idempotent by name, and never fatal —
     # notifications work without them, they just start from a blank editor.
     await seed_builtin_templates(async_engine)
@@ -204,7 +210,8 @@ async def lifespan(_app: FastAPI):
     if scheduler.running:
         logger.info("Scheduler is running, shutting down now...")
         scheduler.shutdown()
-    await ensure_scheduler_user_removed(async_engine)
+    if scheduler_enabled():
+        await ensure_scheduler_user_removed(async_engine)
 
 
 # `redirect_slashes=False`: Starlette's default answers an unmatched `/x/` with a 307 to

@@ -53,6 +53,8 @@ Khi đặt `false`:
 
 Dùng khi nhiều backend chạy chung một DB: một bản chỉ phục vụ API đặt `false`, một bản worker để mặc định. Đây là cách chạy blue/green khi chuyển `.18` (xem `docs/plans/2026-12-14-runbook-chuyen-doi-18.md` ở repo frontend).
 
+- Khi đặt `false`, process cũng không tạo tài khoản `scheduler` lúc khởi động và không xoá nó lúc tắt. Mật khẩu của tài khoản này chỉ nằm trong bộ nhớ của process đã tạo ra nó, và job của worker đăng nhập bằng mật khẩu đó. Nếu bản API xoá tài khoản khi tắt, job của worker sẽ không lấy được token cho tới khi worker khởi động lại.
+
 Giới hạn:
 
 - Tạm dừng, chạy tiếp hay sửa lịch một job từ process API chỉ ghi vào kho job. Worker thấy thay đổi ở lần thức dậy kế tiếp, nên có độ trễ tới một chu kỳ job.

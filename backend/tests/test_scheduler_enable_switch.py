@@ -105,3 +105,35 @@ def test_default_keeps_upstream_behaviour(monkeypatch, isolated_scheduler):
 
     asyncio.run(scenario())
     assert ran == [1]
+
+
+def test_scheduler_user_is_left_alone_when_disabled():
+    """The `scheduler` user's password exists only in the memory of the process that created it.
+
+    A process with the switch off must not create the user (the worker would not know its password)
+    nor remove it on shutdown (the worker's jobs would stop authenticating). Both calls in
+    copilot.py's lifespan must sit under `if scheduler_enabled():`.
+    """
+    import ast
+    import pathlib
+
+    source = (pathlib.Path(__file__).resolve().parents[1] / "copilot.py").read_text()
+    tree = ast.parse(source)
+    guarded = set()
+    called = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in {"ensure_scheduler_user", "ensure_scheduler_user_removed"}:
+                called.add(node.func.id)
+        if (
+            isinstance(node, ast.If)
+            and isinstance(node.test, ast.Call)
+            and isinstance(node.test.func, ast.Name)
+            and node.test.func.id == "scheduler_enabled"
+        ):
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Name):
+                    if inner.func.id in {"ensure_scheduler_user", "ensure_scheduler_user_removed"}:
+                        guarded.add(inner.func.id)
+    assert called == {"ensure_scheduler_user", "ensure_scheduler_user_removed"}
+    assert guarded == called
