@@ -7,6 +7,7 @@ chain row are committed together (``create_alert`` commits the session the row w
 import os
 from datetime import datetime
 from datetime import timedelta
+from datetime import timezone
 from typing import Dict
 from typing import Optional
 from typing import Set
@@ -23,10 +24,13 @@ from app.attack_chain.models import AttackChain
 from app.db.universal_models import Agents
 from app.incidents.schema.db_operations import AlertCreate
 from app.incidents.services.db_operations import create_alert
+from app.time_utils import now_utc
 
 INDEX_PATTERN = os.getenv("ATTACK_CHAIN_INDEX_PATTERN", "wazuh-{customer_code}_*")
 DEDUPE = timedelta(days=7)
 RETENTION = timedelta(days=30)
+# Test machines mislabelled into a customer (n8n L2-7 excluded the same two): "customer:agent_id", comma separated.
+EXCLUDED_AGENTS = {x.strip() for x in os.getenv("ATTACK_CHAIN_EXCLUDE_AGENTS", "sotchn:022,sotchn:023").split(",") if x.strip()}
 NOTICE = "Manh mối từ tương quan hành vi lần đầu xuất hiện trên máy, SOC cần xác minh; chưa phải kết luận xâm nhập."
 
 
@@ -72,31 +76,63 @@ async def _owners(session: AsyncSession) -> Dict[str, Set[str]]:
     rows = (await session.execute(select(Agents.customer_code, Agents.agent_id))).all()
     owners: Dict[str, Set[str]] = {}
     for code, agent_id in rows:
-        if code and agent_id:
+        if code and agent_id and f"{code}:{agent_id}" not in EXCLUDED_AGENTS:
             owners.setdefault(code, set()).add(str(agent_id))
     return owners
 
 
-async def detect_attack_chains(session: AsyncSession, es=None, now: Optional[datetime] = None) -> int:
-    """Correlate every customer that has agents; returns the number of new chains. Raises on a truncated aggregation."""
-    now = now or datetime.utcnow()
-    t = Thresholds()
-    if es is None:
-        from app.connectors.wazuh_indexer.utils.universal import create_wazuh_indexer_client_async
+async def _client():
+    from app.connectors.wazuh_indexer.utils.universal import create_wazuh_indexer_client_async
 
-        es = await create_wazuh_indexer_client_async()
-    end_ms = int(now.timestamp() * 1000)
+    return await create_wazuh_indexer_client_async()
+
+
+async def detect_attack_chains(session: AsyncSession, es=None, now: Optional[datetime] = None) -> int:
+    """Correlate every customer that has agents; returns the number of new chains.
+
+    Each customer is all-or-nothing and independent: a failed or truncated search for one is logged and skipped, the
+    others still run and the prune still happens; the pass then raises so the scheduler does not stamp a success.
+    ``now`` is naive UTC (the DATETIME columns); the search window is computed from it as UTC whatever the process TZ.
+    """
+    now = now or now_utc().replace(tzinfo=None)
+    owned = es is None
+    if owned:
+        es = await _client()
+    try:
+        created, skipped, failed = await _detect(session, es, now)
+    finally:
+        if owned:
+            await es.close()
+    pruned = (await session.execute(delete(AttackChain).where(AttackChain.detected_at < now - RETENTION))).rowcount
+    await session.commit()
+    logger.info(f"Attack chains: {created} new, {skipped} within 7 days, {pruned} pruned, {len(failed)} customer(s) failed")
+    if failed:
+        raise RuntimeError(f"Attack chain detection failed for {len(failed)} customer(s): {', '.join(failed)}")
+    return created
+
+
+async def _detect(session: AsyncSession, es, now: datetime):
+    t = Thresholds()
+    end_ms = int(now.replace(tzinfo=timezone.utc).timestamp() * 1000)
     start_ms = end_ms - t.hours * 3_600_000
     base_ms = start_ms - t.baseline_days * 86_400_000
     created = skipped = 0
+    failed = []
     for code, agent_ids in sorted((await _owners(session)).items()):
-        index = INDEX_PATTERN.format(customer_code=code)
-        kw = {"allow_partial_search_results": False, "ignore_unavailable": True, "allow_no_indices": True}
-        current = await es.search(index=index, body=_query(start_ms, end_ms, CURRENT_AGGS), **kw)
-        baseline = await es.search(index=index, body=_query(base_ms, start_ms, BASELINE_AGGS), **kw)
-        if "aggregations" not in current or "aggregations" not in baseline:
-            continue  # no index for this customer yet
-        for host in correlate(current, baseline, code, agent_ids, t):
+        try:
+            index = INDEX_PATTERN.format(customer_code=code)
+            kw = {"allow_partial_search_results": False, "ignore_unavailable": True, "allow_no_indices": True}
+            current = await es.search(index=index, body=_query(start_ms, end_ms, CURRENT_AGGS), **kw)
+            baseline = await es.search(index=index, body=_query(base_ms, start_ms, BASELINE_AGGS), **kw)
+            if "aggregations" not in current or "aggregations" not in baseline:
+                continue  # no index for this customer yet
+            hosts = correlate(current, baseline, code, agent_ids, t)
+        except Exception as e:
+            await session.rollback()
+            logger.error(f"Attack chains: customer {code} skipped: {type(e).__name__}: {e}")
+            failed.append(code)
+            continue
+        for host in hosts:
             recent = await session.execute(
                 select(AttackChain.id).where(
                     AttackChain.customer_code == code,
@@ -136,10 +172,7 @@ async def detect_attack_chains(session: AsyncSession, es=None, now: Optional[dat
             chain.alert_id = alert.id
             await session.commit()
             created += 1
-    pruned = (await session.execute(delete(AttackChain).where(AttackChain.detected_at < now - RETENTION))).rowcount
-    await session.commit()
-    logger.info(f"Attack chains: {created} new, {skipped} within 7 days, {pruned} pruned")
-    return created
+    return created, skipped, failed
 
 
 async def invoke_attack_chain_detection() -> None:

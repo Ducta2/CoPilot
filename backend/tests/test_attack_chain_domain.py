@@ -103,3 +103,14 @@ def test_safe_description():
     assert len(safe_description("x" * 500)) == 240
     assert safe_description("x password=abc") == "[REDACTED]"
     assert safe_description(None) == ""
+
+
+def test_truncated_agent_level_aggregation_raises():
+    cur = current(("1", "h", [rule("1", "Execution", 9)]))
+    cur["aggregations"]["a"]["sum_other_doc_count"] = 12
+    with pytest.raises(ValueError, match="AGGREGATION_INVALID"):
+        correlate(cur, baseline(), "c", {"1"}, T)
+    base = baseline(("1", ["9"]))
+    base["aggregations"]["a"]["sum_other_doc_count"] = 3
+    with pytest.raises(ValueError, match="AGGREGATION_INVALID"):
+        correlate(current(), base, "c", {"1"}, T)

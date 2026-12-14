@@ -108,7 +108,11 @@ def _utc(ms: Any) -> datetime:
 
 
 def _buckets(response: Mapping) -> list:
-    hosts = response["aggregations"]["a"]["buckets"]
+    agents = response["aggregations"]["a"]
+    if agents.get("sum_other_doc_count"):
+        # More hosts than the terms size: the quiet ones would fall out of the baseline and every rule they fire look new.
+        raise ValueError("AGGREGATION_INVALID")
+    hosts = agents["buckets"]
     for host in hosts:
         if host["r"].get("sum_other_doc_count"):
             # A truncated terms aggregation would make baseline rules look new: refuse rather than invent chains.

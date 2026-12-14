@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime
 from datetime import timedelta
+from datetime import timezone
 
 import pytest
 from sqlalchemy import select
@@ -17,7 +18,7 @@ from app.db.universal_models import Customers
 from app.incidents.models import Alert
 
 NOW = datetime(2026, 12, 14, 12, 0, 0)
-T = int((NOW - timedelta(hours=2)).timestamp() * 1000)
+T = int((NOW - timedelta(hours=2)).replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def rule(rid, tactic, level, off=0):
@@ -29,15 +30,24 @@ QUALIFYING = [rule("1", "Execution", 12), rule("2", "Persistence", 5, 10), rule(
 
 
 class FakeEs:
-    def __init__(self, current, truncated=False):
-        self.current, self.truncated, self.calls = current, truncated, []
+    def __init__(self, current, truncated=False, broken=(), agent="045", tmgs=False):
+        self.current, self.truncated, self.broken, self.agent, self.calls, self.closed = current, truncated, broken, agent, [], False
+        self.tmgs = tmgs
 
     async def search(self, index, body, **kw):
-        self.calls.append((index, kw))
+        self.calls.append((index, kw, body))
+        if index in self.broken:
+            raise RuntimeError("search timed out")
         baseline = "aggs" in body and body["aggs"]["a"]["aggs"].keys() == {"r"}
         rules = [] if baseline else self.current
-        return {"aggregations": {"a": {"buckets": [{"key": "045", "n": {"buckets": [{"key": "VDI-1"}]},
+        if index == "wazuh-tmgs_*" and not self.tmgs:
+            return {"aggregations": {"a": {"buckets": []}}}
+        agent = "046" if index == "wazuh-tmgs_*" else self.agent
+        return {"aggregations": {"a": {"buckets": [{"key": agent, "n": {"buckets": [{"key": "VDI-1"}]},
                                                      "r": {"buckets": rules, "sum_other_doc_count": 7 if self.truncated else 0}}]}}}
+
+    async def close(self):
+        self.closed = True
 
 
 async def fake_create_alert(alert, db):
@@ -64,6 +74,11 @@ def db(monkeypatch):
         async with d.session() as s:
             s.add(Customers(customer_code="sotchn", customer_name="SOTC-HN", contact_last_name="", contact_first_name="", parent_customer_code="",
                             phone="", address_line1="", address_line2="", city="", state="", postal_code="", country="", customer_type="", logo_file=""))
+            s.add(Customers(customer_code="tmgs", customer_name="TMGS", contact_last_name="", contact_first_name="", parent_customer_code="",
+                            phone="", address_line1="", address_line2="", city="", state="", postal_code="", country="", customer_type="", logo_file=""))
+            for code, aid in (("sotchn", "023"), ("tmgs", "046")):
+                s.add(Agents(agent_id=aid, ip_address="", os="", hostname="X" + aid, label="", wazuh_last_seen=NOW, wazuh_agent_version="",
+                             customer_code=code, velociraptor_id=None, velociraptor_last_seen=None, velociraptor_agent_version=None, velociraptor_org=None))
             s.add(Agents(agent_id="045", ip_address="", os="", hostname="VDI-1", label="", wazuh_last_seen=NOW, wazuh_agent_version="",
                          customer_code="sotchn", velociraptor_id=None, velociraptor_last_seen=None, velociraptor_agent_version=None, velociraptor_org=None))
             await s.commit()
@@ -104,7 +119,7 @@ def test_second_run_within_7_days_creates_nothing(db):
 
 
 def test_truncated_aggregation_writes_nothing(db):
-    with pytest.raises(ValueError, match="AGGREGATION_INVALID"):
+    with pytest.raises(RuntimeError, match="sotchn"):
         run(db, FakeEs(QUALIFYING, truncated=True))
     assert rows(db, AttackChain) == [] and rows(db, Alert) == []
 
@@ -120,3 +135,43 @@ def test_alert_source_is_tmgs_chain_and_customer_matches_owner(db):
     [alert] = rows(db, Alert)
     assert alert.source == "tmgs-chain" and alert.customer_code == "sotchn" and alert.status == "OPEN"
     assert "manh mối" in alert.alert_description.lower() and "3 hành vi" in alert.alert_description
+
+
+def test_one_customer_failure_does_not_block_the_others(db):
+    run(db, FakeEs(QUALIFYING), now=NOW - timedelta(days=31))
+    es = FakeEs(QUALIFYING, broken=("wazuh-sotchn_*",), tmgs=True)
+    with pytest.raises(RuntimeError, match="1 customer"):
+        run(db, es)
+    codes = sorted(c.customer_code for c in rows(db, AttackChain) if c.detected_at == NOW)
+    assert codes == ["tmgs"]
+    assert all(c.detected_at > NOW - timedelta(days=30) for c in rows(db, AttackChain))  # prune still ran
+
+
+def test_window_ends_at_utc_now_whatever_the_process_timezone(db, monkeypatch):
+    import time
+    monkeypatch.setenv("TZ", "Asia/Ho_Chi_Minh")
+    time.tzset()
+    try:
+        es = FakeEs([])
+        run(db, es)
+        rng = es.calls[0][2]["query"]["bool"]["filter"][2]["range"]["timestamp"]
+        expected = int(NOW.replace(tzinfo=__import__("datetime").timezone.utc).timestamp() * 1000)
+        assert rng["lt"] == expected
+    finally:
+        monkeypatch.delenv("TZ")
+        time.tzset()
+
+
+def test_excluded_test_agents_never_raise_a_chain(db):
+    assert run(db, FakeEs(QUALIFYING, agent="023")) == 0
+    assert rows(db, Alert) == []
+
+
+def test_client_the_detector_creates_is_closed(db, monkeypatch):
+    es = FakeEs([])
+
+    async def make():
+        return es
+    monkeypatch.setattr(detector, "_client", make)
+    run(db, None)
+    assert es.closed

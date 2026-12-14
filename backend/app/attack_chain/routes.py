@@ -5,7 +5,6 @@ answers 404, not 403, outside the caller's scope, so ids cannot be enumerated. `
 (excluded from the response, not null).
 """
 
-from datetime import datetime
 from datetime import timedelta
 from typing import List
 from typing import Optional
@@ -29,6 +28,7 @@ from app.db.db_session import get_db
 from app.incidents.models import Alert
 from app.middleware.customer_access import enforce_owned_object_access
 from app.middleware.customer_access import scoped_customer_codes
+from app.time_utils import now_utc
 
 CUSTOMER_USER_ROLE = 4
 
@@ -76,7 +76,7 @@ async def list_attack_chains(
     q = (
         select(AttackChain, Alert.status)
         .outerjoin(Alert, Alert.id == AttackChain.alert_id)
-        .where(AttackChain.detected_at >= datetime.utcnow() - timedelta(days=days))
+        .where(AttackChain.detected_at >= now_utc().replace(tzinfo=None) - timedelta(days=days))
         .order_by(AttackChain.detected_at.desc(), AttackChain.id.desc())
     )
     if codes is not None:
