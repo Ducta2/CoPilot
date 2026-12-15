@@ -24,6 +24,7 @@ from loguru import logger  # noqa: E402
 
 from app.auth.utils import AuthHandler  # noqa: E402
 from app.blocking import configure_thread_limit
+from app.middleware.access_log_redaction import install_access_log_redaction
 from app.customer_portal.services.settings import ensure_default_portal_settings
 from app.data_store.data_store_setup import create_buckets
 from app.db.db_session import SQLALCHEMY_DATABASE_URI_NO_DB
@@ -143,6 +144,8 @@ environment = os.getenv("ENVIRONMENT", "PRODUCTION")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # ── startup ──
+    # OAuth codes / signed state in callback URLs must not reach the access log.
+    install_access_log_redaction()
     # Installed first so migrations and seeding are measured too (#1072 level 2):
     # every earlier conclusion about the database was inferred from endpoint
     # durations rather than measured.
