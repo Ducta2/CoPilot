@@ -76,6 +76,7 @@ from app.routers import customer_knowledge
 from app.routers import customer_portal
 from app.routers import customer_provisioning
 from app.routers import attack_chain
+from app.routers import tmgs_uba
 from app.routers import customer_waf
 from app.routers import customers
 from app.routers import darktrace
@@ -339,6 +340,7 @@ api_router.include_router(talon.router)
 api_router.include_router(opencti.router)
 api_router.include_router(uba.router)
 api_router.include_router(attack_chain.router)
+api_router.include_router(tmgs_uba.router)
 api_router.include_router(customer_waf.router)
 api_router.include_router(customer_knowledge.router)
 api_router.include_router(soc_management.router)
