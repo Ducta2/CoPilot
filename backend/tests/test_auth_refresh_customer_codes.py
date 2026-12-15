@@ -30,7 +30,8 @@ def _refresh_for(role_id: int, codes):
         patch.object(auth_routes, "get_customer_codes_for_user", AsyncMock(return_value=codes)) as lookup,
         patch("app.auth.utils.get_role", AsyncMock(return_value=RoleEnum(role_id).name)),
     ):
-        token = asyncio.run(auth_routes.refresh_token(current_user=user))["access_token"]
+        session = jwt.encode({"sub": "portal-user"}, auth_routes.auth_handler.secret, algorithm="HS256")
+        token = asyncio.run(auth_routes.refresh_token(current_user=user, token=session))["access_token"]
     return jwt.decode(token, auth_routes.auth_handler.secret, algorithms=["HS256"]), lookup
 
 

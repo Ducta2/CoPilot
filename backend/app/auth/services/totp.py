@@ -161,7 +161,8 @@ async def setup_totp(user_id: int, username: str) -> dict:
     plaintext_codes, hashed_codes = _generate_backup_codes()
 
     totp = pyotp.TOTP(secret)
-    issuer = "CoPilot"
+    # Shown as the account name in the user's authenticator app; customers see it, so no platform name.
+    issuer = os.environ.get("TOTP_ISSUER", "SOC Console")
     otpauth_url = totp.provisioning_uri(name=username, issuer_name=issuer)
     qr_data_uri = _generate_qr_data_uri(otpauth_url)
 

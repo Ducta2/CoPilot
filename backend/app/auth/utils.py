@@ -12,6 +12,8 @@ from fastapi.security import SecurityScopes
 from loguru import logger
 
 from app.auth.models.users import RoleEnum
+from app.auth.services.mfa_policy import NON_SESSION_TOKEN_TYPES
+from app.auth.services.mfa_policy import session_lacks_required_mfa
 from app.auth.services.universal import find_user
 from app.auth.services.universal import get_role
 
@@ -167,6 +169,13 @@ class AuthHandler:
             payload.update(extra_claims)
         return jwt.encode(payload, self.secret, algorithm="HS256")
 
+    def token_claim(self, token, name):
+        """One claim of an already-validated session token (None when absent or unreadable)."""
+        try:
+            return jwt.decode(token, self.secret, algorithms=["HS256"]).get(name)
+        except jwt.InvalidTokenError:
+            return None
+
     def decode_token(self, token):
         """
         Decode a JWT token and extract the subject and scopes.
@@ -188,7 +197,11 @@ class AuthHandler:
             # token, but the second factor has NOT been completed yet, so it must never
             # be accepted as a session. Only /auth/2fa/validate (via _decode_temp_token)
             # may consume it. See GHSA-5m69-7h2p-6qfw.
-            if payload.get("type") == "2fa_pending":
+            if payload.get("type") in NON_SESSION_TOKEN_TYPES:
+                return "2FA pending", []
+            # Customer Portal accounts must have passed a second factor when TMGS requires it
+            # (app/auth/services/mfa_policy.py); refused the same way as a pending token.
+            if session_lacks_required_mfa(payload):
                 return "2FA pending", []
             return payload["sub"], payload.get("scopes", [])
         except jwt.ExpiredSignatureError:

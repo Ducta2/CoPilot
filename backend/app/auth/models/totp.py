@@ -64,6 +64,17 @@ class TOTPValidateRequest(BaseModel):
     backup_code: Optional[str] = None
 
 
+class TOTPEnrollRequest(BaseModel):
+    """Mandatory enrolment (mfa_policy): the token is the short-lived ``2fa_enroll`` one."""
+
+    enroll_token: str
+
+
+class TOTPEnrollVerifyRequest(BaseModel):
+    enroll_token: str
+    code: str
+
+
 class TOTPStatusResponse(BaseModel):
     enabled: bool
     message: str = "2FA status retrieved"
