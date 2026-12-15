@@ -29,6 +29,7 @@ from app.auth.services.sso import find_user_by_email
 from app.auth.services.sso import get_or_create_sso_user
 from app.auth.services.sso import get_sso_config
 from app.auth.services.sso import list_allowed_emails
+from app.auth.services.sso import staff_sso_disabled
 from app.auth.services.sso import upsert_sso_config
 from app.auth.services.sso import validate_cf_jwt
 from app.auth.services.totp import is_2fa_enabled
@@ -90,7 +91,7 @@ async def sso_public_status():
     The login page uses this to decide whether to show SSO buttons.
     """
     cfg = await get_sso_config()
-    if cfg is None or not cfg.sso_enabled:
+    if cfg is None or not cfg.sso_enabled or staff_sso_disabled():
         return SSOPublicStatusResponse(
             sso_enabled=False,
             azure_enabled=False,
@@ -243,6 +244,8 @@ async def azure_login():
     cfg = await get_sso_config()
     if cfg is None or not cfg.sso_enabled or not cfg.azure_enabled:
         raise HTTPException(status_code=400, detail="Azure SSO is not enabled")
+    if staff_sso_disabled():
+        raise HTTPException(status_code=404, detail="Not Found")
     url = build_azure_auth_url(cfg)
     return RedirectResponse(url=url)
 
@@ -261,6 +264,8 @@ async def azure_callback(code: str = None, state: str = None, error: str = None)
 
     cfg = await get_sso_config()
     if cfg is None or not cfg.sso_enabled or not cfg.azure_enabled:
+        return _error_redirect("Azure SSO is not enabled")
+    if staff_sso_disabled():
         return _error_redirect("Azure SSO is not enabled")
 
     try:
@@ -303,6 +308,8 @@ async def google_login():
     cfg = await get_sso_config()
     if cfg is None or not cfg.sso_enabled or not cfg.google_enabled:
         raise HTTPException(status_code=400, detail="Google SSO is not enabled")
+    if staff_sso_disabled():
+        raise HTTPException(status_code=404, detail="Not Found")
     url = build_google_auth_url(cfg)
     return RedirectResponse(url=url)
 
@@ -321,6 +328,8 @@ async def google_callback(code: str = None, state: str = None, error: str = None
 
     cfg = await get_sso_config()
     if cfg is None or not cfg.sso_enabled or not cfg.google_enabled:
+        return _error_redirect("Google SSO is not enabled")
+    if staff_sso_disabled():
         return _error_redirect("Google SSO is not enabled")
 
     try:
@@ -366,6 +375,8 @@ async def cloudflare_verify(request: Request):
     cfg = await get_sso_config()
     if cfg is None or not cfg.sso_enabled or not cfg.cf_enabled:
         raise HTTPException(status_code=400, detail="Cloudflare Access SSO is not enabled")
+    if staff_sso_disabled():
+        raise HTTPException(status_code=404, detail="Not Found")
 
     # Extract JWT from header (preferred) or cookie
     cf_token = request.headers.get("Cf-Access-Jwt-Assertion")
