@@ -1,5 +1,6 @@
 """TOTP 2FA business logic — setup, verification, backup codes, brute-force protection."""
 
+import asyncio
 import base64
 
 # ── Encryption key for TOTP secrets ──────────────────────────────────────────
@@ -158,13 +159,15 @@ async def setup_totp(user_id: int, username: str) -> dict:
     """Generate a new TOTP secret and backup codes. Does NOT activate until verified."""
     secret = pyotp.random_base32()
     enc_secret = _encrypt_secret(secret)
-    plaintext_codes, hashed_codes = _generate_backup_codes()
+    # bcrypt (10 codes) and the QR render take seconds of CPU: run them off the event loop, or every
+    # other request waits while one user sets up 2FA (measured 3.2 s on .18, 15/12/2026).
+    plaintext_codes, hashed_codes = await asyncio.to_thread(_generate_backup_codes)
 
     totp = pyotp.TOTP(secret)
     # Shown as the account name in the user's authenticator app; customers see it, so no platform name.
     issuer = os.environ.get("TOTP_ISSUER", "SOC Console")
     otpauth_url = totp.provisioning_uri(name=username, issuer_name=issuer)
-    qr_data_uri = _generate_qr_data_uri(otpauth_url)
+    qr_data_uri = await asyncio.to_thread(_generate_qr_data_uri, otpauth_url)
 
     async with AsyncSession(async_engine) as session:
         result = await session.execute(select(UserTOTP).where(UserTOTP.user_id == user_id))
@@ -263,7 +266,7 @@ async def validate_totp(user_id: int, code: Optional[str] = None, backup_code: O
         # Try backup code
         if backup_code:
             codes = list(entry.backup_codes)
-            idx = _verify_backup_code(backup_code, codes)
+            idx = await asyncio.to_thread(_verify_backup_code, backup_code, codes)
             if idx < 0:
                 _record_failure(user_id)
                 raise ValueError("Invalid backup code.")
@@ -312,7 +315,7 @@ async def regenerate_backup_codes(user_id: int, code: str) -> list[str]:
             _record_failure(user_id)
             raise ValueError("Invalid authentication code.")
 
-        plaintext_codes, hashed_codes = _generate_backup_codes()
+        plaintext_codes, hashed_codes = await asyncio.to_thread(_generate_backup_codes)
         entry.backup_codes = hashed_codes
         await session.commit()
 
