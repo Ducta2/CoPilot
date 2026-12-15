@@ -12,6 +12,9 @@ from app.audit.models.audit import AuditResult
 from app.audit.services.audit import record_audit_event
 from app.auth.routes.sso import ACCESS_TOKEN_EXPIRE_MINUTES
 from app.auth.routes.totp import _create_temp_token
+from app.auth.services.mfa_policy import create_enroll_token
+from app.auth.services.mfa_policy import customer_2fa_required
+from app.auth.services.mfa_policy import customer_session_claims
 from app.auth.services.sso import exchange_google_code
 from app.auth.services.sso import get_sso_config
 from app.auth.services.sso_customer import STATE_COOKIE
@@ -114,10 +117,14 @@ async def customer_google_callback(request: Request, code: str = None, state: st
         # /auth/2fa/validate finishes the login and attaches customer_codes for customer_user accounts.
         return _redirect(f"/sso-callback#token={_create_temp_token(user.username)}&requires_2fa=true")
 
+    if customer_2fa_required():
+        # Mandatory 2FA (mfa_policy): enrol before the first session.
+        return _redirect(f"/sso-callback#token={create_enroll_token(user.username, auth_handler.secret)}&enroll_2fa=true")
+
     token = await auth_handler.encode_token(
         user.username,
         timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
-        extra_claims={"customer_codes": customer_codes},
+        extra_claims=customer_session_claims(customer_codes, mfa=False),
     )
     await update_last_login(user.id)
     await record_audit_event(

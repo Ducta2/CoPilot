@@ -17,11 +17,16 @@ from app.audit.models.audit import AuditResult
 from app.audit.services.audit import record_audit_event
 from app.auth.models.totp import TOTPBackupCodesResponse
 from app.auth.models.totp import TOTPDisableRequest
+from app.auth.models.totp import TOTPEnrollRequest
+from app.auth.models.totp import TOTPEnrollVerifyRequest
 from app.auth.models.totp import TOTPSetupResponse
 from app.auth.models.totp import TOTPStatusResponse
 from app.auth.models.totp import TOTPValidateRequest
 from app.auth.models.totp import TOTPVerifyRequest
 from app.auth.models.users import RoleEnum
+from app.auth.services.mfa_policy import customer_2fa_required
+from app.auth.services.mfa_policy import customer_session_claims
+from app.auth.services.mfa_policy import decode_enroll_token
 from app.auth.services.totp import disable_totp
 from app.auth.services.totp import is_2fa_enabled
 from app.auth.services.totp import regenerate_backup_codes
@@ -159,6 +164,10 @@ async def disable_2fa(
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
 
+    if customer_2fa_required() and user.role_id == RoleEnum.customer_user.value:
+        # Mandatory for Customer Portal accounts; an admin can still reset it.
+        raise HTTPException(status_code=403, detail="Two-factor authentication is required for this account.")
+
     if not body.code and not body.backup_code:
         raise HTTPException(status_code=400, detail="Provide a TOTP code or backup code.")
 
@@ -217,7 +226,7 @@ async def validate_2fa_login(body: TOTPValidateRequest, request: Request):
     login_detail = "Main portal login (2FA)"
     if user.role_id == RoleEnum.customer_user.value:
         customer_codes = await get_customer_codes_for_user(user.id)
-        extra_claims = {"customer_codes": customer_codes}
+        extra_claims = customer_session_claims(customer_codes, mfa=True)
         customer_code = customer_codes[0] if customer_codes else None
         login_detail = "Customer portal login (2FA)"
 
@@ -236,6 +245,72 @@ async def validate_2fa_login(body: TOTPValidateRequest, request: Request):
         request=request,
     )
 
+    return {"access_token": access_token, "token_type": "bearer"}
+
+
+# ── Mandatory enrolment (Customer Portal, mfa_policy) ───────────────────────
+
+
+async def _enrolling_customer(enroll_token: str):
+    try:
+        username = decode_enroll_token(enroll_token, _jwt_secret)
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    user = await find_user(username)
+    if not user or user.role_id != RoleEnum.customer_user.value:
+        raise HTTPException(status_code=401, detail="Invalid 2FA setup session.")
+    return user
+
+
+@totp_router.post("/2fa/enroll/setup", response_model=TOTPSetupResponse)
+async def enroll_2fa_setup(body: TOTPEnrollRequest):
+    """Start the mandatory 2FA enrolment of a customer who has signed in without one."""
+    user = await _enrolling_customer(body.enroll_token)
+    try:
+        result = await setup_totp(user.id, user.username)
+    except ValueError as e:
+        # Already enabled (e.g. enrolled in another tab): sign in again and use the code.
+        raise HTTPException(status_code=409, detail=str(e))
+    return TOTPSetupResponse(**result)
+
+
+@totp_router.post("/2fa/enroll/verify")
+async def enroll_2fa_verify(body: TOTPEnrollVerifyRequest, request: Request):
+    """Activate the enrolled TOTP with a first code and finish the sign-in with a full session."""
+    user = await _enrolling_customer(body.enroll_token)
+    try:
+        await verify_setup(user.id, body.code)
+    except ValueError as e:
+        await record_audit_event(
+            action=AuditAction.AUTH_LOGIN_FAILED,
+            actor_user_id=user.id,
+            actor_username=user.username,
+            entity_type="user",
+            entity_id=user.username,
+            result=AuditResult.FAILURE,
+            details="Failed 2FA enrolment code (customer portal)",
+            request=request,
+        )
+        raise HTTPException(status_code=400, detail=str(e))
+
+    customer_codes = await get_customer_codes_for_user(user.id)
+    access_token = await auth_handler.encode_token(
+        user.username,
+        timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+        extra_claims=customer_session_claims(customer_codes, mfa=True),
+    )
+    await update_last_login(user.id)
+    await record_audit_event(
+        action=AuditAction.AUTH_LOGIN,
+        actor_user_id=user.id,
+        actor_username=user.username,
+        customer_code=customer_codes[0] if customer_codes else None,
+        entity_type="user",
+        entity_id=user.username,
+        details="Customer portal login (2FA enrolled)",
+        request=request,
+    )
+    logger.info(f"Customer user {user.username} enrolled 2FA")
     return {"access_token": access_token, "token_type": "bearer"}
 
 

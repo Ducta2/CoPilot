@@ -27,6 +27,10 @@ from app.auth.schema.user import AssignableUser
 from app.auth.schema.user import AssignableUsersResponse
 from app.auth.schema.user import UserBaseResponse
 from app.auth.schema.user import UserDetailResponse
+from app.auth.services.mfa_policy import MFA_CLAIM
+from app.auth.services.mfa_policy import create_enroll_token
+from app.auth.services.mfa_policy import customer_2fa_required
+from app.auth.services.mfa_policy import customer_session_claims
 from app.auth.services.totp import is_2fa_enabled
 from app.auth.services.universal import delete_user
 from app.auth.services.universal import find_user
@@ -185,13 +189,22 @@ async def login_for_customer_portal(
             "requires_2fa": True,
         }
 
+    # Mandatory 2FA (mfa_policy): no session until the customer has enrolled a second factor.
+    if customer_2fa_required():
+        logger.info(f"Customer user {user.username} must enrol 2FA before signing in")
+        return {
+            "access_token": create_enroll_token(user.username, auth_handler.secret),
+            "token_type": "bearer",
+            "requires_2fa_enrollment": True,
+        }
+
     customer_codes = await get_customer_codes_for_user(user.id)
 
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = await auth_handler.encode_token(
         user.username,
         access_token_expires,
-        extra_claims={"customer_codes": customer_codes},
+        extra_claims=customer_session_claims(customer_codes, mfa=False),
     )
     await update_last_login(user.id)
     await record_audit_event(
@@ -208,7 +221,10 @@ async def login_for_customer_portal(
 
 
 @auth_router.get("/refresh", response_model=Token)
-async def refresh_token(current_user: User = Depends(auth_handler.get_current_user)):
+async def refresh_token(
+    current_user: User = Depends(auth_handler.get_current_user),
+    token: str = Depends(auth_handler.security),
+):
     """
     Refreshes the access token for the current user.
 
@@ -223,7 +239,10 @@ async def refresh_token(current_user: User = Depends(auth_handler.get_current_us
     """
     extra_claims = None
     if current_user.role_id == RoleEnum.customer_user.value:
-        extra_claims = {"customer_codes": await get_customer_codes_for_user(current_user.id)}
+        # Keep the second-factor mark: get_current_user has already refused a customer token
+        # without it while 2FA is required, so it can only be carried over, never gained here.
+        mfa = auth_handler.token_claim(token, MFA_CLAIM) is True
+        extra_claims = customer_session_claims(await get_customer_codes_for_user(current_user.id), mfa=mfa)
 
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = await auth_handler.encode_token(
