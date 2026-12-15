@@ -35,6 +35,14 @@ _STATE_SECRET = os.environ.get("SSO_STATE_SECRET") or AuthHandler().secret
 _CF_DOMAIN_RE = re.compile(r"^[a-zA-Z0-9-]+\.cloudflareaccess\.com$")
 
 
+def staff_sso_disabled() -> bool:
+    """TMGS: TMGS_SSO_STAFF_DISABLED=1 turns off every staff SSO flow (Azure, Google, Cloudflare).
+
+    The Customer Portal Google flow (sso_customer) is separate and is not affected.
+    """
+    return os.environ.get("TMGS_SSO_STAFF_DISABLED", "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _generate_state() -> str:
     """Generate a self-validating HMAC-signed OAuth2 state token."""
     nonce = secrets.token_urlsafe(16)
@@ -319,16 +327,26 @@ async def _get_google_public_keys() -> list:
     return keys
 
 
-async def exchange_google_code(code: str, state: str, cfg: SSOConfig) -> dict:
-    """Exchange a Google authorization code for tokens and return ID token claims."""
-    if not _validate_state(state):
+async def exchange_google_code(
+    code: str,
+    state: str,
+    cfg: SSOConfig,
+    redirect_uri: Optional[str] = None,
+    state_checked: bool = False,
+) -> dict:
+    """Exchange a Google authorization code for tokens and return ID token claims.
+
+    TMGS: the Customer Portal flow (sso_customer) checks its own state (bound to a cookie) and
+    uses its own redirect URI, so it passes ``state_checked=True`` and ``redirect_uri``.
+    """
+    if not state_checked and not _validate_state(state):
         raise ValueError("Invalid or expired OAuth2 state parameter")
 
     data = {
         "client_id": cfg.google_client_id,
         "client_secret": cfg.google_client_secret,
         "code": code,
-        "redirect_uri": cfg.google_redirect_uri,
+        "redirect_uri": redirect_uri or cfg.google_redirect_uri,
         "grant_type": "authorization_code",
     }
 
