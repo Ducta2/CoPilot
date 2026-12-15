@@ -11,6 +11,7 @@ from fastapi.security import OAuth2PasswordBearer
 from fastapi.security import SecurityScopes
 from loguru import logger
 
+from app.auth.models.users import RoleEnum
 from app.auth.services.universal import find_user
 from app.auth.services.universal import get_role
 
@@ -217,6 +218,20 @@ class AuthHandler:
             request.state.copilot_current_user = user
         return user
 
+    @staticmethod
+    def _role_unchanged(user, token_scopes) -> bool:
+        """The token carries the role it was issued with; a role changed since then voids it.
+
+        Without this a demoted admin kept admin routes for the token's whole lifetime (24h by default). Users whose
+        role id is not a known role (or not loaded) are left to the scope check as before.
+        """
+        role_id = getattr(user, "role_id", None)
+        try:
+            current = RoleEnum(int(role_id)).name
+        except (TypeError, ValueError):
+            return True
+        return list(token_scopes or []) == [current]
+
     async def get_current_user(
         self,
         request: Request,
@@ -284,6 +299,12 @@ class AuthHandler:
             raise HTTPException(
                 status_code=401,
                 detail="User not found",
+                headers={"WWW-Authenticate": authenticate_value},
+            )
+        if not self._role_unchanged(user, token_scopes):
+            raise HTTPException(
+                status_code=401,
+                detail="Role changed, sign in again",
                 headers={"WWW-Authenticate": authenticate_value},
             )
 
@@ -360,6 +381,12 @@ class AuthHandler:
                 raise HTTPException(
                     status_code=401,
                     detail="User not found",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            if not self._role_unchanged(user, token_scopes):
+                raise HTTPException(
+                    status_code=401,
+                    detail="Role changed, sign in again",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
 
