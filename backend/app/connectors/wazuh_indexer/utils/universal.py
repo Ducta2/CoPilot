@@ -1,3 +1,4 @@
+import os
 import re
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -19,6 +20,28 @@ from app.connectors.utils import get_connector_info_from_db
 from app.connectors.wazuh_indexer.schema.indices import IndexConfigModel
 from app.connectors.wazuh_indexer.schema.indices import Indices
 from app.db.db_session import get_db_session
+
+
+# TMGS: the connector row keeps a single URL because other code reads it as one (Grafana datasource,
+# module provisioning). The remaining nodes of the indexer cluster come from this variable, a
+# comma-separated list of full URLs, and are used only to build the Wazuh-Indexer client, so queries
+# are spread over the cluster and keep working when the primary node is down.
+EXTRA_INDEXER_URLS_ENV = "TMGS_WAZUH_INDEXER_EXTRA_URLS"
+
+
+def indexer_hosts(connector_name: str, primary_url: str) -> list:
+    """Return the primary connector URL followed by any extra Wazuh-Indexer node URLs."""
+    hosts = [primary_url]
+    if connector_name != "Wazuh-Indexer":
+        return hosts
+    known = {primary_url.rstrip("/")}
+    for raw in os.getenv(EXTRA_INDEXER_URLS_ENV, "").split(","):
+        url = raw.strip().rstrip("/")
+        if not url or url in known or not url.startswith(("https://", "http://")):
+            continue
+        known.add(url)
+        hosts.append(url)
+    return hosts
 
 
 async def verify_wazuh_indexer_credentials(
@@ -101,7 +124,7 @@ async def create_wazuh_indexer_client(connector_name: str = "Wazuh-Indexer") -> 
         )
     try:
         return Elasticsearch(
-            [attributes["connector_url"]],
+            indexer_hosts(connector_name, attributes["connector_url"]),
             http_auth=(
                 attributes["connector_username"],
                 attributes["connector_password"],
@@ -140,7 +163,7 @@ async def create_wazuh_indexer_client_async(connector_name: str = "Wazuh-Indexer
         )
     try:
         return AsyncElasticsearch(
-            [attributes["connector_url"]],
+            indexer_hosts(connector_name, attributes["connector_url"]),
             http_auth=(
                 attributes["connector_username"],
                 attributes["connector_password"],
