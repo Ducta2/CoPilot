@@ -1,10 +1,15 @@
+from typing import Iterator
+from typing import Optional
+
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import Path
 from fastapi import Query
 from fastapi import Request
 from fastapi import Security
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.background import BackgroundTask
 
 from app.auth.models.users import User
 from app.auth.utils import AuthHandler
@@ -13,6 +18,7 @@ from app.self_service.schema.edr_packages import EdrPackageCreate
 from app.self_service.schema.edr_packages import EdrPackageListResponse
 from app.self_service.schema.edr_packages import EdrPackageResponse
 from app.self_service.services import edr_packages as service
+from app.self_service.services.edr_release import CHUNK
 from app.time_utils import now_utc
 
 self_service_edr_router = APIRouter()
@@ -72,3 +78,43 @@ async def revoke_edr_package(
 ) -> EdrPackageResponse:
     row = await service.revoke_package(session, current_user, package_id, request)
     return EdrPackageResponse(package=service.to_schema(row), success=True, message="Đã thu hồi bộ cài")
+
+
+def _chunks(file) -> Iterator[bytes]:
+    for chunk in iter(lambda: file.read(CHUNK), b""):
+        yield chunk
+
+
+@self_service_edr_router.get(
+    "/edr_packages/{package_id}/download",
+    response_class=StreamingResponse,
+    description=(
+        "ZIP for one device: the signed TMGS Agent installer (unchanged), tmgs-profile.tmgs (group, device name, "
+        "public enrollment CA; no password), the guide and DOC-TRUOC.txt (SHA-256 of each file). "
+        "404 outside your customers, 410 once revoked or expired."
+    ),
+    dependencies=[SELF_SERVICE],
+)
+async def download_edr_package(
+    request: Request,
+    package_id: str = Path(..., min_length=1, max_length=20),
+    device: Optional[str] = Query(
+        None,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{1,127}$",
+        description="Agent name the installer pre-fills and locks; defaults to the package id",
+    ),
+    current_user: User = Depends(AuthHandler().get_current_user),
+    session: AsyncSession = Depends(get_db),
+) -> StreamingResponse:
+    bundle = await service.build_download(session, current_user, package_id, device, request)
+    return StreamingResponse(
+        _chunks(bundle.file),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{bundle.filename}"',
+            "Content-Length": str(bundle.size),
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+        background=BackgroundTask(bundle.file.close),
+    )

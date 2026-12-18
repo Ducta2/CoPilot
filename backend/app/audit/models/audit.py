@@ -15,6 +15,7 @@ Design notes:
 - The table is intended to be append-only. Do not expose a general-purpose purge/edit path
   on it (see the implementation plan); retention should be policy-driven, not ad hoc.
 """
+
 from datetime import datetime
 from enum import Enum
 from typing import Optional
@@ -79,6 +80,7 @@ class AuditAction(str, Enum):
     # Self Service: EDR installer packages a customer issues and revokes itself (Level 1).
     SELF_SERVICE_EDR_PACKAGE_CREATE = "self_service.edr_package_create"
     SELF_SERVICE_EDR_PACKAGE_REVOKE = "self_service.edr_package_revoke"
+    SELF_SERVICE_EDR_PACKAGE_DOWNLOAD = "self_service.edr_package_download"
 
 
 class AuditResult(str, Enum):
