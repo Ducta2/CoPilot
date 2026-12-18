@@ -10,6 +10,7 @@ own (revoke), so it is checked here rather than by a path dependency. Anything o
 caller's customers is a 404, never a 403, so a package id reveals nothing.
 """
 
+import asyncio
 import os
 import secrets
 import time
@@ -33,6 +34,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit.models.audit import AuditAction
+from app.audit.models.audit import AuditResult
 from app.audit.services.audit import record_audit_event
 from app.auth.models.users import User
 from app.db.universal_models import Customers
@@ -40,6 +42,7 @@ from app.db.universal_models import SelfServiceEdrPackage
 from app.middleware.customer_access import customer_access_handler
 from app.self_service.schema.edr_packages import EdrPackageCreate
 from app.self_service.schema.edr_packages import EdrPackageOut
+from app.self_service.services import edr_release
 from app.time_utils import now_utc
 from app.time_utils import to_naive_utc
 
@@ -52,6 +55,13 @@ _ID_ATTEMPTS = 5
 PACKAGE_NOT_FOUND = "Không tìm thấy bộ cài."
 CUSTOMER_NOT_FOUND = "Không tìm thấy khách hàng."
 TOO_MANY_CREATES = "Bạn tạo bộ cài quá nhanh. Vui lòng thử lại sau ít phút."
+PACKAGE_GONE = {"revoked": "Bộ cài đã bị thu hồi.", "expired": "Bộ cài đã hết hạn."}
+NO_INSTALLER = "Chưa có bộ cài TMGS Agent cho nền tảng này."
+BAD_PROFILE = "Nhóm của bộ cài hoặc tên thiết bị không hợp lệ cho bộ cài TMGS Agent."
+RELEASE_UNAVAILABLE = "Chưa tải được bộ cài lúc này. Vui lòng báo TMGS."
+DOWNLOADS_BUSY = "Đang tạo nhiều gói cài cùng lúc. Vui lòng thử lại sau ít phút."
+# Each build copies the installer (up to ~360 MB) into a temporary file: cap how many run at once.
+MAX_CONCURRENT_BUILDS = 2
 
 
 class SlidingWindowLimiter:
@@ -83,6 +93,7 @@ class SlidingWindowLimiter:
 
 
 create_limiter = SlidingWindowLimiter(CREATES_PER_WINDOW, WINDOW_SECONDS)
+_build_slots = asyncio.Semaphore(MAX_CONCURRENT_BUILDS)
 
 
 def install_quota() -> int:
@@ -256,3 +267,73 @@ async def revoke_package(session: AsyncSession, user: User, package_id: str, req
         request=request,
     )
     return row
+
+
+async def build_download(
+    session: AsyncSession,
+    user: User,
+    package_id: str,
+    device_name: Optional[str] = None,
+    request: Optional[Request] = None,
+) -> edr_release.Bundle:
+    """The ZIP of a package for one device: signed installer, profile, guide, DOC-TRUOC.txt.
+
+    404 outside the caller's customers (the same answer as an unknown id), 410 once revoked
+    or expired, 409 when RC8 has no installer for the package's platform or its group cannot
+    go into a profile, 503 when the release or the CA on the server is missing or does not
+    match ``RELEASES.json`` (logged for TMGS, never detailed to the caller). ``device_name``
+    is the agent name the installer pre-fills and locks; it defaults to the package id.
+    Every outcome past the tenancy check is audited.
+    """
+    row = await session.get(SelfServiceEdrPackage, package_id)
+    if row is None or not await customer_access_handler.check_customer_access(user, row.customer_code, session):
+        raise HTTPException(status_code=404, detail=PACKAGE_NOT_FOUND)
+    device = device_name or row.id
+
+    async def audit(result: AuditResult, details: Optional[str] = None, extra: Optional[dict] = None) -> None:
+        await record_audit_event(
+            action=AuditAction.SELF_SERVICE_EDR_PACKAGE_DOWNLOAD,
+            actor_user_id=user.id,
+            actor_username=user.username,
+            customer_code=row.customer_code,
+            entity_type="edr_package",
+            entity_id=row.id,
+            result=result,
+            new_value={"platform": row.platform, "arch": row.arch, "group": row.group, "device_name": device, **(extra or {})},
+            details=details,
+            request=request,
+        )
+
+    status = package_status(row, now_utc())
+    if status != "active":
+        await audit(AuditResult.FAILURE, f"package {status}")
+        raise HTTPException(status_code=410, detail=PACKAGE_GONE[status])
+    key = edr_release.release_key(row.platform, row.arch)
+    if key is None:
+        await audit(AuditResult.FAILURE, "no installer for this platform")
+        raise HTTPException(status_code=409, detail=NO_INSTALLER)
+    if _build_slots.locked():
+        raise HTTPException(status_code=429, detail=DOWNLOADS_BUSY)
+
+    async with _build_slots:
+        try:
+            bundle = await asyncio.to_thread(
+                edr_release.build_bundle,
+                platform_key=key,
+                package_id=row.id,
+                customer_code=row.customer_code,
+                group=row.group,
+                device_name=device,
+                expires_at=_utc(row.expires_at).isoformat(),
+            )
+        except edr_release.ProfileError as exc:
+            await audit(AuditResult.FAILURE, str(exc))
+            raise HTTPException(status_code=409, detail=BAD_PROFILE) from exc
+        except (edr_release.ReleaseError, KeyError, OSError) as exc:
+            logger.error(f"EDR package download failed: id={row.id} release={key}: {exc!r}")
+            await audit(AuditResult.FAILURE, f"release unavailable: {exc}")
+            raise HTTPException(status_code=503, detail=RELEASE_UNAVAILABLE) from exc
+
+    logger.info(f"EDR package downloaded: id={row.id} customer={row.customer_code} device={device} by user={user.id}")
+    await audit(AuditResult.SUCCESS, extra={"file": bundle.filename, "sha256": bundle.members})
+    return bundle
