@@ -1,4 +1,5 @@
 from typing import Callable
+from typing import Optional
 
 import requests
 from fastapi import HTTPException
@@ -268,9 +269,29 @@ async def update_customer_portainer_stack_id(
 
 
 ######### ! Update Customer Alert Settings Table ! ############
+async def ensure_alert_settings(
+    request: ProvisionNewCustomer,
+    session: AsyncSession,
+) -> None:
+    """
+    Create the alert creation settings for a customer unless they already exist.
+
+    Args:
+        request (ProvisionNewCustomer): The request object containing customer information.
+        session (AsyncSession): The database session.
+    """
+    result = await session.execute(
+        select(AlertCreationSettings).where(AlertCreationSettings.customer_code == request.customer_code),
+    )
+    if result.scalars().first():
+        logger.info(f"Alert creation settings already exist for customer {request.customer_code}")
+        return
+    await update_customer_alert_settings_table(request, None, session)
+
+
 async def update_customer_alert_settings_table(
     request: ProvisionNewCustomer,
-    customer_meta: CustomerProvisionMeta,
+    customer_meta: Optional[CustomerProvisionMeta],
     session: AsyncSession,
 ):
     """
@@ -291,7 +312,7 @@ async def update_customer_alert_settings_table(
         customer_code=request.customer_code,
         customer_name=request.customer_name,
         timefield="timestamp_utc",
-        iris_customer_id=customer_meta.iris_customer_id,
+        iris_customer_id=customer_meta.iris_customer_id if customer_meta else None,
         iris_customer_name=request.customer_name,
         iris_index=f'dfir_iris_{request.customer_name.lower().replace(" ", "_")}',
         grafana_url=request.grafana_url,
