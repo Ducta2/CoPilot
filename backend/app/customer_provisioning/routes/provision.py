@@ -24,6 +24,7 @@ from app.customer_provisioning.schema.provision import UpdateOffice365OrgIdRespo
 from app.customer_provisioning.schema.wazuh_worker import ProvisionWorkerRequest
 from app.customer_provisioning.schema.wazuh_worker import ProvisionWorkerResponse
 from app.customer_provisioning.services.edr_install import generate_edr_install_commands
+from app.customer_provisioning.services.provision import ensure_alert_settings
 from app.customer_provisioning.services.provision import provision_dashboards
 from app.customer_provisioning.services.provision import provision_wazuh_customer
 from app.customer_provisioning.services.provision import provision_wazuh_worker
@@ -217,6 +218,8 @@ async def provision_customer_route(
     if request.only_insert_into_db is True:
         logger.info("Only inserting into the database")
         customer_meta = await update_customer_meta_table(request, session=session)
+        # Không có bản ghi này thì tác vụ gom cảnh báo từ chối mọi sự kiện của khách
+        await ensure_alert_settings(request, session=session)
         return CustomerProvisionResponse(
             success=True,
             message="Customer inserted into the database successfully",
